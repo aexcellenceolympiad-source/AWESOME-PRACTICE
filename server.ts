@@ -227,18 +227,41 @@ app.post('/api/auth/send-otp', async (req, res) => {
       now.toISOString()
     );
 
-    const emailRes = await dispatchEmail({
-      to: email,
-      subject: `[AEO] Email Verification OTP: ${emailOtp}`,
-      text: `Hello ${studentName},\n\nYour AEO Email Verification OTP is: ${emailOtp}\nValid for 10 minutes.\n\nNote: Both Email OTP and WhatsApp OTP are required to access the AEO Portal.`,
-      eventType: 'otp_verification',
-    });
+    const [emailRes, waRes] = await Promise.all([
+      dispatchEmail({
+        to: email,
+        subject: `[AEO] Email Verification OTP: ${emailOtp}`,
+        text: `Hello ${studentName},\n\nYour AEO Email Verification OTP is: ${emailOtp}\nValid for 10 minutes.\n\nNote: Both Email OTP and WhatsApp OTP are required to access the AEO Portal.`,
+        eventType: 'otp_verification',
+      }),
+      dispatchWhatsAppOtp({
+        phone: whatsapp,
+        otp: whatsappOtp,
+        studentName,
+      }),
+    ]);
 
-    const waRes = await dispatchWhatsAppOtp({
-      phone: whatsapp,
-      otp: whatsappOtp,
-      studentName,
-    });
+    if (!emailRes.ok) {
+      db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
+      const errDetail = emailRes.errorMessage || emailRes.mode;
+      const isSmtpBlocked =
+        emailRes.mode === 'smtp' &&
+        /timeout|etimedout|econnrefused|enotfound|socket|connection/i.test(errDetail);
+      res.status(502).json({
+        error: isSmtpBlocked
+          ? `Email OTP failed (${errDetail}). Note: Render Free tier blocks outbound SMTP ports (465/587). Fix: remove SMTP_* env vars from Render and configure Google Apps Script Webhook URL (HTTPS), or leave both empty for Sandbox mode.`
+          : `Email OTP failed (${errDetail}). Please check your email gateway settings or Gmail App Password.`,
+      });
+      return;
+    }
+
+    if (!waRes.ok) {
+      db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
+      res.status(502).json({
+        error: `WhatsApp OTP failed (${waRes.errorMessage || waRes.mode}). Please check your WhatsApp or Apps Script settings.`,
+      });
+      return;
+    }
 
     const gateway = getGatewayStatus();
     const responsePayload: Record<string, unknown> = {
@@ -250,8 +273,8 @@ app.post('/api/auth/send-otp', async (req, res) => {
 
     if (gateway.sandboxActive) {
       responsePayload.sandboxOtpPreview = {
-        emailOtp: gateway.emailMode === 'sandbox' ? emailOtp : undefined,
-        whatsappOtp: gateway.whatsappMode === 'sandbox' ? whatsappOtp : undefined,
+        emailOtp: emailRes.mode === 'sandbox' ? emailOtp : undefined,
+        whatsappOtp: waRes.mode === 'sandbox' ? whatsappOtp : undefined,
       };
     }
 

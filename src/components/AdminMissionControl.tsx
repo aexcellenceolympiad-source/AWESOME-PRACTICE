@@ -357,7 +357,7 @@ export default function AdminMissionControl({
         coveredTopics: string;
         nextTopicInfo: string;
         notifiedCount: number;
-      }>(`/api/admin/schedules/${scheduleId}/run-now`, { method: 'POST', token });
+      }>(`/api/admin/schedules/${scheduleId}/run-now`, { method: 'POST', token, timeoutMs: 120000 });
       showNotice(
         'success',
         `Generated "${res.title}" (${res.questionCount} MCQs on ${res.coveredTopics}). Next Topic: ${res.nextTopicInfo}. Notified ${res.notifiedCount} student(s).`
@@ -400,6 +400,7 @@ export default function AdminMissionControl({
         {
           method: 'POST',
           token,
+          timeoutMs: 120000,
           body: {
             ...oneOffForm,
             classId: Number(oneOffForm.classId),

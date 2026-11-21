@@ -491,6 +491,7 @@ export default function ExamWorkspace({
         {
           method: 'POST',
           token,
+          timeoutMs: 60000,
           body: { lang, force },
         }
       );
@@ -516,6 +517,7 @@ export default function ExamWorkspace({
         {
           method: 'POST',
           token,
+          timeoutMs: 60000,
           body: { questionId, doubtPrompt: promptText, lang },
         }
       );

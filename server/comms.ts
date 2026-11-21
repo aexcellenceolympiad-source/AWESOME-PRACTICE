@@ -52,6 +52,8 @@ function recordNotification(params: {
   );
 }
 
+const MAIL_FETCH_TIMEOUT_MS = 8000;
+
 export async function dispatchEmail(params: {
   to: string;
   subject: string;
@@ -59,9 +61,10 @@ export async function dispatchEmail(params: {
   html?: string;
   eventType: string;
   studentId?: number | null;
-}): Promise<{ ok: boolean; mode: string }> {
+}): Promise<{ ok: boolean; mode: string; errorMessage?: string }> {
   const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
   const appsScriptUrl = getAppsScriptUrl();
+  let smtpError = '';
 
   if (hasSmtp) {
     try {
@@ -70,6 +73,9 @@ export async function dispatchEmail(params: {
         host: process.env.SMTP_HOST,
         port,
         secure: port === 465,
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 8000,
         auth: {
           user: process.env.SMTP_USER,
           pass: process.env.SMTP_PASS,
@@ -95,7 +101,7 @@ export async function dispatchEmail(params: {
       });
       return { ok: true, mode: 'smtp' };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'SMTP error';
+      smtpError = err instanceof Error ? err.message : 'SMTP error';
       recordNotification({
         studentId: params.studentId,
         channel: 'email',
@@ -104,9 +110,11 @@ export async function dispatchEmail(params: {
         subject: params.subject,
         body: params.text,
         status: 'failed',
-        errorMessage: msg,
+        errorMessage: smtpError,
       });
-      return { ok: false, mode: 'smtp' };
+      if (!appsScriptUrl) {
+        return { ok: false, mode: 'smtp', errorMessage: smtpError };
+      }
     }
   }
 
@@ -115,6 +123,7 @@ export async function dispatchEmail(params: {
       const res = await fetch(appsScriptUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(MAIL_FETCH_TIMEOUT_MS),
         body: JSON.stringify({
           type: 'email',
           to: params.to,
@@ -147,7 +156,11 @@ export async function dispatchEmail(params: {
         status: 'failed',
         errorMessage: msg,
       });
-      return { ok: false, mode: 'apps_script' };
+      return {
+        ok: false,
+        mode: 'apps_script',
+        errorMessage: smtpError ? `${smtpError}; Apps Script fallback: ${msg}` : msg,
+      };
     }
   }
 
@@ -167,11 +180,12 @@ export async function dispatchWhatsAppOtp(params: {
   phone: string;
   otp: string;
   studentName: string;
-}): Promise<{ ok: boolean; mode: string }> {
+}): Promise<{ ok: boolean; mode: string; errorMessage?: string }> {
   const token = process.env.WHATSAPP_TOKEN?.trim();
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
   const appsScriptUrl = getAppsScriptUrl();
   const textBody = `AEO Verification Code for ${params.studentName}: ${params.otp}. Valid for 10 minutes.`;
+  let waCloudError = '';
 
   if (token && phoneId) {
     try {
@@ -182,6 +196,7 @@ export async function dispatchWhatsAppOtp(params: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
+        signal: AbortSignal.timeout(MAIL_FETCH_TIMEOUT_MS),
         body: JSON.stringify({
           messaging_product: 'whatsapp',
           to: cleanPhone,
@@ -203,7 +218,7 @@ export async function dispatchWhatsAppOtp(params: {
       });
       return { ok: true, mode: 'whatsapp_cloud' };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'WhatsApp dispatch error';
+      waCloudError = err instanceof Error ? err.message : 'WhatsApp dispatch error';
       recordNotification({
         channel: 'whatsapp',
         recipient: params.phone,
@@ -211,9 +226,11 @@ export async function dispatchWhatsAppOtp(params: {
         subject: 'WhatsApp OTP',
         body: 'OTP dispatch failed',
         status: 'failed',
-        errorMessage: msg,
+        errorMessage: waCloudError,
       });
-      return { ok: false, mode: 'whatsapp_cloud' };
+      if (!appsScriptUrl) {
+        return { ok: false, mode: 'whatsapp_cloud', errorMessage: waCloudError };
+      }
     }
   }
 
@@ -222,6 +239,7 @@ export async function dispatchWhatsAppOtp(params: {
       const res = await fetch(appsScriptUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(MAIL_FETCH_TIMEOUT_MS),
         body: JSON.stringify({
           type: 'whatsapp',
           to: params.phone,
@@ -250,7 +268,11 @@ export async function dispatchWhatsAppOtp(params: {
         status: 'failed',
         errorMessage: msg,
       });
-      return { ok: false, mode: 'apps_script' };
+      return {
+        ok: false,
+        mode: 'apps_script',
+        errorMessage: waCloudError ? `${waCloudError}; Apps Script fallback: ${msg}` : msg,
+      };
     }
   }
 
@@ -284,6 +306,8 @@ export async function notifyTestLiveToClass(test: {
   const portalUrl = process.env.APP_URL || 'http://localhost:3000';
   let notifiedCount = 0;
 
+  const emailTasks: Array<() => Promise<void>> = [];
+
   for (const s of students) {
     const alertTitle = `New Test Live: ${test.title} (${test.subject})`;
     const message = [
@@ -312,15 +336,21 @@ export async function notifyTestLiveToClass(test: {
     });
 
     if (s.email_alerts === 1) {
-      await dispatchEmail({
-        to: s.email,
-        subject: `[AEO] ${alertTitle}`,
-        text: message,
-        eventType: 'test_live',
-        studentId: s.id,
+      emailTasks.push(async () => {
+        const res = await dispatchEmail({
+          to: s.email,
+          subject: `[AEO] ${alertTitle}`,
+          text: message,
+          eventType: 'test_live',
+          studentId: s.id,
+        });
+        if (res.ok) notifiedCount += 1;
       });
-      notifiedCount += 1;
     }
+  }
+
+  for (let i = 0; i < emailTasks.length; i += 5) {
+    await Promise.allSettled(emailTasks.slice(i, i + 5).map((fn) => fn()));
   }
 
   return notifiedCount;

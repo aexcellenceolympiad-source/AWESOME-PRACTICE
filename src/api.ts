@@ -4,6 +4,7 @@ export async function apiRequest<T>(
     method?: string;
     body?: unknown;
     token?: string | null;
+    timeoutMs?: number;
   } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {};
@@ -14,11 +15,26 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${options.token}`;
   }
 
-  const res = await fetch(path, {
-    method: options.method || 'GET',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const controller = new AbortController();
+  const timeoutMs = options.timeoutMs ?? 25000;
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: options.method || 'GET',
+      headers,
+      signal: controller.signal,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out. The server or mail gateway took too long to respond.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
 
   const text = await res.text();
   let data: Record<string, unknown> = {};

@@ -337,11 +337,22 @@ export default function AuthPortal({
                 </button>
               </div>
 
-              {gateway.sandboxActive && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Delivery Mode: Sandbox preview active (no external SMTP/WhatsApp secrets configured yet; verification codes will preview on the next step).
-                </p>
-              )}
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Delivery Channels: Email (
+                {gateway.emailMode === 'smtp'
+                  ? 'SMTP'
+                  : gateway.emailMode === 'apps_script'
+                    ? 'Apps Script HTTPS'
+                    : 'Sandbox Preview'}
+                ) · WhatsApp (
+                {gateway.whatsappMode === 'whatsapp_cloud'
+                  ? 'Cloud API'
+                  : gateway.whatsappMode === 'apps_script'
+                    ? 'Apps Script HTTPS'
+                    : 'Sandbox Preview'}
+                )
+                {gateway.sandboxActive ? ' — Sandbox codes will preview on the next step.' : ''}
+              </p>
             </form>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
