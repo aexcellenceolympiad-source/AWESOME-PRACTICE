@@ -1,0 +1,8 @@
+{
+  "name": "Academic Excellence Olympiad",
+  "description": "Autonomous AI-powered bilingual olympiad and competitive exam portal with scheduled PYQ test generation, dual verification, anti-cheat proctoring, and automated email results.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

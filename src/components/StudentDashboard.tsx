@@ -1,0 +1,778 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Bell,
+  BookOpenCheck,
+  Download,
+  Eye,
+  LayoutGrid,
+  Play,
+  RefreshCw,
+  CheckCircle2,
+  CalendarClock,
+  MailCheck,
+  AlertCircle,
+  Trophy,
+  X,
+} from 'lucide-react';
+import { apiRequest } from '../api';
+import { downloadStudentScorecardPdf } from '../utils/exports';
+import type {
+  LeaderboardEntry,
+  NotificationItem,
+  StudentProfile,
+  StudentTestSummary,
+  UpcomingScheduleInfo,
+} from '../types';
+
+interface StudentDashboardProps {
+  branding: string;
+  token: string;
+  student: StudentProfile;
+  onStartTest: (test: StudentTestSummary) => void;
+  onOpenReview: (attemptId: number) => void;
+  onUpdateStudent: (student: StudentProfile) => void;
+}
+
+type DashboardTab = 'all' | 'tests' | 'schedule' | 'results' | 'alerts';
+
+export default function StudentDashboard({
+  branding,
+  token,
+  student,
+  onStartTest,
+  onOpenReview,
+  onUpdateStudent,
+}: StudentDashboardProps) {
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'tests' : 'all'
+  );
+  const [tests, setTests] = useState<StudentTestSummary[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [schedules, setSchedules] = useState<UpcomingScheduleInfo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [nowMs, setNowMs] = useState(Date.now());
+
+  const [leaderboardModal, setLeaderboardModal] = useState<{
+    test: { title: string; subject: string; covered_topics: string; next_topic_info: string; maxScore: number };
+    entries: LeaderboardEntry[];
+  } | null>(null);
+
+  const loadDashboard = async () => {
+    try {
+      setError('');
+      const data = await apiRequest<{
+        tests: StudentTestSummary[];
+        notifications: NotificationItem[];
+        upcomingSchedules: UpcomingScheduleInfo[];
+      }>('/api/student/dashboard', { token });
+      setTests(data.tests);
+      setNotifications(data.notifications);
+      setSchedules(data.upcomingSchedules);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadDashboard();
+    const poll = setInterval(() => void loadDashboard(), 20000);
+    const ticker = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      clearInterval(poll);
+      clearInterval(ticker);
+    };
+  }, [token]);
+
+  const toggleEmailAlerts = async () => {
+    const nextVal = student.email_alerts !== 1;
+    try {
+      await apiRequest('/api/auth/preferences', {
+        method: 'PATCH',
+        token,
+        body: { emailAlerts: nextVal },
+      });
+      onUpdateStudent({ ...student, email_alerts: nextVal ? 1 : 0 });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update preference.');
+    }
+  };
+
+  const openLeaderboard = async (testId: number) => {
+    try {
+      const data = await apiRequest<{
+        test: { title: string; subject: string; covered_topics: string; next_topic_info: string; maxScore: number };
+        leaderboard: LeaderboardEntry[];
+      }>(`/api/student/tests/${testId}/leaderboard`, { token });
+      setLeaderboardModal({ test: data.test, entries: data.leaderboard });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load leaderboard.');
+    }
+  };
+
+  const formatCountdown = (targetIso: string) => {
+    const diffSec = Math.max(0, Math.floor((new Date(targetIso).getTime() - nowMs) / 1000));
+    const hrs = Math.floor(diffSec / 3600);
+    const mins = Math.floor((diffSec % 3600) / 60);
+    const secs = diffSec % 60;
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const formatIntervalBadge = (mins?: number) => {
+    const safe = Math.max(15, Math.round(Number(mins) || 120));
+    if (safe % 60 === 0) {
+      const hrs = safe / 60;
+      return `Every ${hrs} hr${hrs > 1 ? 's' : ''}`;
+    }
+    if (safe === 90) return 'Every 1.5 hrs';
+    return `Every ${safe} mins`;
+  };
+
+  // Tests never auto-expire — available until attempted by the student or removed by Admin
+  const liveTests = tests.filter(
+    (t) => t.status === 'live' && (!t.attempt_status || t.attempt_status === 'in_progress')
+  );
+  const completedTests = tests.filter((t) => t.attempt_status && t.attempt_status !== 'in_progress');
+
+  // If user is on 'all' and resizes to mobile, treat 'tests' as focused mobile tab
+  const effectiveMobileTab: Exclude<DashboardTab, 'all'> = activeTab === 'all' ? 'tests' : activeTab;
+  const showTests = activeTab === 'all' || effectiveMobileTab === 'tests';
+  const showSchedule = activeTab === 'all' || effectiveMobileTab === 'schedule';
+  const showAlerts = activeTab === 'all' || effectiveMobileTab === 'alerts';
+  const showResults = activeTab === 'all' || effectiveMobileTab === 'results';
+
+  const topTabs: Array<{
+    id: DashboardTab;
+    label: string;
+    count?: number;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'all', label: 'All Overview', icon: LayoutGrid },
+    { id: 'tests', label: 'Live Tests', count: liveTests.length, icon: BookOpenCheck },
+    { id: 'schedule', label: 'AI Schedule', count: schedules.length, icon: CalendarClock },
+    { id: 'results', label: 'Results & Ranks', count: completedTests.length, icon: Trophy },
+    { id: 'alerts', label: 'Alerts', count: notifications.length, icon: Bell },
+  ];
+
+  const mobileBottomTabs: Array<{
+    id: Exclude<DashboardTab, 'all'>;
+    label: string;
+    count?: number;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'tests', label: 'Tests', count: liveTests.length, icon: BookOpenCheck },
+    { id: 'schedule', label: 'Schedule', count: schedules.length, icon: CalendarClock },
+    { id: 'results', label: 'Results', count: completedTests.length, icon: Trophy },
+    { id: 'alerts', label: 'Alerts', count: notifications.length, icon: Bell },
+  ];
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 pt-5 pb-24 sm:px-6 md:py-8">
+      {/* Laptop / Desktop TOP Tabs */}
+      <div className="hidden items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-2 md:flex dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {topTabs.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-blue-700 text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{item.label}</span>
+                {typeof item.count === 'number' && (
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadDashboard()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Sync Now
+        </button>
+      </div>
+
+      {/* Candidate Header Summary */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+            Verified Candidate · {student.class_name} · {student.school}
+          </p>
+          <h1 className="mt-1 truncate font-display text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
+            Welcome, {student.name}
+          </h1>
+          <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
+            {student.email} · <span className="font-mono">{student.whatsapp}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={toggleEmailAlerts}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              student.email_alerts === 1
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
+                : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            <MailCheck className="h-4 w-4" />
+            Email Alerts: {student.email_alerts === 1 ? 'On' : 'Paused'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void loadDashboard()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 md:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Available Examinations */}
+      {showTests && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+              Available Examinations ({liveTests.length})
+            </h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Open anytime until attempted
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {[1, 2].map((n) => (
+                <div key={n} className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900" />
+              ))}
+            </div>
+          ) : liveTests.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                All currently published tests for {student.class_name} have been attempted.
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                You will receive an email notification as soon as the next scheduled AI paper is published.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {liveTests.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                      Open · {t.subject} · {t.difficulty}
+                    </p>
+                    <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900 dark:text-white">
+                      {t.title}
+                    </h3>
+                    {t.covered_topics && (
+                      <p className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Topic(s): {t.covered_topics}
+                      </p>
+                    )}
+                    <div className="mt-4 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+                      <p className="flex justify-between">
+                        <span>Questions</span>
+                        <span className="font-mono font-semibold tabular-nums">{t.total_q} MCQs</span>
+                      </p>
+                      <p className="flex justify-between">
+                        <span>Duration</span>
+                        <span className="font-mono font-semibold tabular-nums">{t.duration_mins} Mins</span>
+                      </p>
+                      <p className="flex justify-between">
+                        <span>Marking</span>
+                        <span className="font-mono font-semibold tabular-nums">+{t.marks_per_q} / -{t.neg_marks}</span>
+                      </p>
+                      {t.next_topic_info && (
+                        <p className="mt-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400">
+                          Next Scheduled Topic: <strong className="text-slate-800 dark:text-slate-200">{t.next_topic_info}</strong>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onStartTest(t)}
+                    className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
+                  >
+                    <Play className="h-4 w-4" />
+                    {t.attempt_status === 'in_progress' ? 'Resume Test' : 'Start Test'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Upcoming Automated AI Slots & Notifications */}
+      {(showSchedule || showAlerts) && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {showSchedule && (
+            <section className={`space-y-4 ${showAlerts ? 'lg:col-span-6' : 'lg:col-span-12'}`}>
+              <div className="flex items-center gap-2">
+                <CalendarClock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Upcoming Automated AI Schedule
+                </h2>
+              </div>
+
+              {schedules.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  No recurring AI schedules are currently active for {student.class_name}.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {schedules.map((sc) => {
+                    let nextTopicLabel = '';
+                    try {
+                      const list = JSON.parse(sc.topics_json || '[]') as string[];
+                      if (list.length > 0) {
+                        const idx = sc.current_topic_index % list.length;
+                        nextTopicLabel = `${idx + 1}. ${list[idx]}`;
+                      }
+                    } catch {
+                      nextTopicLabel = '';
+                    }
+                    return (
+                      <div
+                        key={sc.id}
+                        className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900 dark:text-white">{sc.title}</p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            {sc.subject} · {sc.difficulty} · {sc.question_count} MCQs · {sc.topics_per_test} Topic(s)/Test
+                          </p>
+                          <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            {formatIntervalBadge(sc.interval_mins)}
+                            {sc.start_time ? ` · From ${sc.start_time}` : ''}
+                            {sc.expire_time === '00:00'
+                              ? ' · Pauses after 12 AM'
+                              : sc.expire_time
+                              ? ` · Cutoff ${sc.expire_time}`
+                              : ''}
+                          </p>
+                          {nextTopicLabel && (
+                            <p className="mt-1 truncate text-xs font-medium text-blue-700 dark:text-blue-400">
+                              Upcoming Topic: {nextTopicLabel}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Next Paper In</p>
+                          <p className="font-mono text-sm font-bold text-blue-700 dark:text-blue-400 tabular-nums">
+                            {formatCountdown(sc.next_run_at)}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                            {new Date(sc.next_run_at).toLocaleTimeString('en-IN', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {showAlerts && (
+            <section className={`space-y-4 ${showSchedule ? 'lg:col-span-6' : 'lg:col-span-12'}`}>
+              <div className="flex items-center gap-2">
+                <Bell className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  Recent Alerts & Result Emails
+                </h2>
+              </div>
+
+              {notifications.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  Notifications for newly generated tests and published results will appear here.
+                </div>
+              ) : (
+                <div className="max-h-80 space-y-2.5 overflow-y-auto pr-1">
+                  {notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-400">
+                          {n.channel === 'email' ? 'Email Dispatched' : 'Portal Alert'}
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {new Date(n.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{n.subject}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">{n.body}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Completed Results — Mobile Card Stack + Desktop Table */}
+      {showResults && (
+        <section className="space-y-4">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            Completed Examinations, Leaderboards & Solutions ({completedTests.length})
+          </h2>
+
+          {completedTests.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+              You have not completed any tests yet. Once you submit a test, your Rank, Live Leaderboard, PDF Scorecard, and Bilingual Solutions appear immediately.
+            </div>
+          ) : (
+            <>
+              {/* Mobile Native Cards */}
+              <div className="space-y-3 md:hidden">
+                {completedTests.map((t) => {
+                  const maxScore = Number((t.total_q * t.marks_per_q).toFixed(2));
+                  return (
+                    <div
+                      key={t.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                            {t.subject} · Solutions Ready
+                          </p>
+                          <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
+                            {t.title}
+                          </h3>
+                          {t.covered_topics && (
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t.covered_topics}</p>
+                          )}
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 tabular-nums">
+                          {t.rank ? `#${t.rank}/${t.total_participants}` : 'Ranked'}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-950">
+                        <div>
+                          <span className="text-slate-500">Score</span>
+                          <p className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                            {t.attempt_score} / {maxScore}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Accuracy</span>
+                          <p className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                            {t.accuracy ?? 0}%
+                          </p>
+                        </div>
+                      </div>
+
+                      {t.next_topic_info && (
+                        <p className="mt-2.5 rounded-lg bg-blue-50/80 px-2.5 py-1.5 text-xs font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                          Next Topic: {t.next_topic_info}
+                        </p>
+                      )}
+
+                      <div className="mt-3 grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void openLeaderboard(t.id)}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                        >
+                          <Trophy className="h-3.5 w-3.5" />
+                          Rank
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadStudentScorecardPdf({
+                              branding,
+                              studentName: student.name,
+                              school: student.school,
+                              className: student.class_name,
+                              email: student.email,
+                              testTitle: t.title,
+                              subject: t.subject,
+                              score: t.attempt_score ?? 0,
+                              maxScore,
+                              correctCount: t.correct_count ?? 0,
+                              wrongCount: t.wrong_count ?? 0,
+                              unattemptedCount: t.unattempted_count ?? 0,
+                              accuracy: t.accuracy ?? 0,
+                              rank: t.rank,
+                              totalParticipants: t.total_participants,
+                              submittedAt: t.submitted_at,
+                            })
+                          }
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-slate-300 px-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          PDF
+                        </button>
+                        {t.attempt_id && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenReview(t.attempt_id!)}
+                            className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-blue-700 px-2 text-xs font-semibold text-white"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Review
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-900">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3.5">Examination & Topic</th>
+                      <th className="px-4 py-3.5">Score</th>
+                      <th className="px-4 py-3.5">Accuracy</th>
+                      <th className="px-4 py-3.5">Rank</th>
+                      <th className="px-4 py-3.5">Status</th>
+                      <th className="px-4 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {completedTests.map((t) => {
+                      const maxScore = Number((t.total_q * t.marks_per_q).toFixed(2));
+                      return (
+                        <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-3.5">
+                            <p className="font-semibold text-slate-900 dark:text-white">{t.title}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {t.subject} · {t.covered_topics || `${t.total_q} MCQs`}
+                            </p>
+                            {t.next_topic_info && (
+                              <p className="mt-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-400">
+                                Next Topic: {t.next_topic_info}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                            {t.attempt_score} / {maxScore}
+                          </td>
+                          <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-300 tabular-nums">
+                            {t.accuracy ?? 0}%
+                          </td>
+                          <td className="px-4 py-3.5 font-mono font-semibold text-blue-700 dark:text-blue-400 tabular-nums">
+                            {t.rank ? `#${t.rank} of ${t.total_participants}` : 'Ranked'}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs">
+                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Solutions Ready
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void openLeaderboard(t.id)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 whitespace-nowrap shrink-0"
+                              >
+                                <Trophy className="h-3.5 w-3.5" />
+                                Leaderboard
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  downloadStudentScorecardPdf({
+                                    branding,
+                                    studentName: student.name,
+                                    school: student.school,
+                                    className: student.class_name,
+                                    email: student.email,
+                                    testTitle: t.title,
+                                    subject: t.subject,
+                                    score: t.attempt_score ?? 0,
+                                    maxScore,
+                                    correctCount: t.correct_count ?? 0,
+                                    wrongCount: t.wrong_count ?? 0,
+                                    unattemptedCount: t.unattempted_count ?? 0,
+                                    accuracy: t.accuracy ?? 0,
+                                    rank: t.rank,
+                                    totalParticipants: t.total_participants,
+                                    submittedAt: t.submitted_at,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                Scorecard
+                              </button>
+                              {t.attempt_id && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenReview(t.attempt_id!)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:bg-blue-700 dark:hover:bg-blue-800 whitespace-nowrap shrink-0"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  Review
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* Mobile Native App BOTTOM Navigation Bar */}
+      <nav
+        aria-label="Student Mobile Navigation"
+        className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+      >
+        {mobileBottomTabs.map((item) => {
+          const Icon = item.icon;
+          const active = effectiveMobileTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(item.id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] transition-colors ${
+                active
+                  ? 'font-bold text-blue-700 dark:text-blue-400'
+                  : 'font-medium text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <div className="relative">
+                <Icon className="h-5 w-5" />
+                {typeof item.count === 'number' && item.count > 0 && (
+                  <span className="absolute -right-2.5 -top-1 rounded-full bg-blue-700 px-1 text-[9px] font-bold text-white">
+                    {item.count}
+                  </span>
+                )}
+              </div>
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Leaderboard Modal (Bottom Sheet on Mobile, Dialog on Desktop) */}
+      {leaderboardModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-0 sm:items-center sm:p-4">
+          <div className="max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-t-2xl border border-slate-200 bg-white sm:rounded-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-6">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Trophy className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="min-w-0">
+                  <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white sm:text-lg">
+                    {leaderboardModal.test.title}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {leaderboardModal.test.subject} · {leaderboardModal.entries.length} Participant(s)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLeaderboardModal(null)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[65vh] overflow-y-auto p-4 sm:p-6">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2 pr-2 sm:pr-3">Rank</th>
+                    <th className="py-2 pr-2 sm:pr-3">Candidate</th>
+                    <th className="hidden py-2 pr-3 sm:table-cell">School</th>
+                    <th className="py-2 pr-2 sm:pr-3">Score</th>
+                    <th className="py-2">Acc.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {leaderboardModal.entries.map((entry) => {
+                    const isMe = entry.studentId === student.id;
+                    return (
+                      <tr
+                        key={`${entry.rank}-${entry.studentId}`}
+                        className={isMe ? 'bg-blue-50/70 font-semibold dark:bg-blue-950/40' : ''}
+                      >
+                        <td className="py-2.5 pr-2 font-mono font-bold text-blue-700 dark:text-blue-400 sm:pr-3 tabular-nums">
+                          #{entry.rank}
+                        </td>
+                        <td className="py-2.5 pr-2 text-slate-900 dark:text-white sm:pr-3">
+                          <p>{entry.studentName} {isMe ? '(You)' : ''}</p>
+                          <p className="text-[11px] font-normal text-slate-500 sm:hidden">{entry.school}</p>
+                        </td>
+                        <td className="hidden py-2.5 pr-3 text-xs text-slate-500 sm:table-cell">{entry.school}</td>
+                        <td className="py-2.5 pr-2 font-mono sm:pr-3 tabular-nums">
+                          {entry.score} / {leaderboardModal.test.maxScore}
+                        </td>
+                        <td className="py-2.5 font-mono tabular-nums">{entry.accuracy}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
