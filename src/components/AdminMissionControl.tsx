@@ -123,7 +123,7 @@ export default function AdminMissionControl({
   });
   const [gateway, setGateway] = useState<GatewayStatus>({
     emailMode: 'sandbox',
-    whatsappMode: 'sandbox',
+    whatsappMode: 'contact_only',
     sandboxActive: true,
   });
   const [geminiConfigured, setGeminiConfigured] = useState(false);
@@ -677,11 +677,11 @@ function triggerAeoScheduler() {
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
-                      Email: <strong className="uppercase">{gateway.emailMode}</strong>
+                      Email Alerts &amp; OTP: <strong className="uppercase">{gateway.emailMode}</strong>
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
-                      WhatsApp: <strong className="uppercase">{gateway.whatsappMode}</strong>
+                      WhatsApp: <strong>CONTACT NUMBER ONLY</strong>
                     </span>
                   </div>
                   <button

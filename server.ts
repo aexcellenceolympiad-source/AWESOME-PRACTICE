@@ -18,7 +18,6 @@ import {
 } from './server/security.ts';
 import {
   dispatchEmail,
-  dispatchWhatsAppOtp,
   getGatewayStatus,
   notifyTestLiveToClass,
 } from './server/comms.ts';
@@ -208,38 +207,29 @@ app.post('/api/auth/send-otp', async (req, res) => {
 
     const challengeId = crypto.randomUUID();
     const emailOtp = generateSixDigitOtp();
-    const whatsappOtp = generateSixDigitOtp();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
 
     db.prepare(`
       INSERT INTO otp_challenges (id, email, whatsapp, email_otp_hash, whatsapp_otp_hash, mode, payload_json, attempts, expires_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      VALUES (?, ?, ?, ?, '', ?, ?, 0, ?, ?)
     `).run(
       challengeId,
       email,
       whatsapp,
       hashOtp(emailOtp, challengeId),
-      hashOtp(whatsappOtp, challengeId),
       mode,
       JSON.stringify(payload),
       expiresAt,
       now.toISOString()
     );
 
-    const [emailRes, waRes] = await Promise.all([
-      dispatchEmail({
-        to: email,
-        subject: `[AEO] Email Verification OTP: ${emailOtp}`,
-        text: `Hello ${studentName},\n\nYour AEO Email Verification OTP is: ${emailOtp}\nValid for 10 minutes.\n\nNote: Both Email OTP and WhatsApp OTP are required to access the AEO Portal.`,
-        eventType: 'otp_verification',
-      }),
-      dispatchWhatsAppOtp({
-        phone: whatsapp,
-        otp: whatsappOtp,
-        studentName,
-      }),
-    ]);
+    const emailRes = await dispatchEmail({
+      to: email,
+      subject: `[AEO] Email Verification OTP: ${emailOtp}`,
+      text: `Hello ${studentName},\n\nYour AEO Email Verification OTP is: ${emailOtp}\nValid for 10 minutes.\n\nAll verification codes, test alerts, and official scorecards are delivered to this email.`,
+      eventType: 'otp_verification',
+    });
 
     if (!emailRes.ok) {
       db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
@@ -255,32 +245,23 @@ app.post('/api/auth/send-otp', async (req, res) => {
       return;
     }
 
-    if (!waRes.ok) {
-      db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
-      res.status(502).json({
-        error: `WhatsApp OTP failed (${waRes.errorMessage || waRes.mode}). Please check your WhatsApp or Apps Script settings.`,
-      });
-      return;
-    }
-
     const gateway = getGatewayStatus();
     const responsePayload: Record<string, unknown> = {
       challengeId,
       emailMode: emailRes.mode,
-      whatsappMode: waRes.mode,
+      whatsappMode: 'contact_only',
       expiresAt,
     };
 
     if (gateway.sandboxActive) {
       responsePayload.sandboxOtpPreview = {
         emailOtp: emailRes.mode === 'sandbox' ? emailOtp : undefined,
-        whatsappOtp: waRes.mode === 'sandbox' ? whatsappOtp : undefined,
       };
     }
 
     res.json(responsePayload);
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to dispatch verification OTPs.' });
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to dispatch Email OTP.' });
   }
 });
 
@@ -289,10 +270,9 @@ app.post('/api/auth/verify-otp', (req, res) => {
     const body = req.body as Record<string, unknown>;
     const challengeId = String(body.challengeId || '').trim();
     const emailOtp = String(body.emailOtp || '').trim();
-    const whatsappOtp = String(body.whatsappOtp || '').trim();
 
-    if (!challengeId || !emailOtp || !whatsappOtp) {
-      res.status(400).json({ error: 'Both Email OTP and WhatsApp OTP are required.' });
+    if (!challengeId || !emailOtp) {
+      res.status(400).json({ error: 'Email 6-digit OTP is required.' });
       return;
     }
 
@@ -302,7 +282,6 @@ app.post('/api/auth/verify-otp', (req, res) => {
           email: string;
           whatsapp: string;
           email_otp_hash: string;
-          whatsapp_otp_hash: string;
           mode: string;
           payload_json: string;
           attempts: number;
@@ -311,29 +290,27 @@ app.post('/api/auth/verify-otp', (req, res) => {
       | undefined;
 
     if (!challenge) {
-      res.status(404).json({ error: 'OTP session not found or already used. Please request new codes.' });
+      res.status(404).json({ error: 'OTP session not found or already used. Please request a new code.' });
       return;
     }
 
     if (new Date(challenge.expires_at).getTime() < Date.now()) {
       db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
-      res.status(400).json({ error: 'OTP codes expired. Please request fresh OTPs.' });
+      res.status(400).json({ error: 'Email OTP expired. Please request a fresh code.' });
       return;
     }
 
     if (challenge.attempts >= 5) {
       db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
-      res.status(429).json({ error: 'Too many failed OTP attempts. Please request new codes.' });
+      res.status(429).json({ error: 'Too many failed OTP attempts. Please request a new code.' });
       return;
     }
 
     const emailOk = verifyOtpHash(emailOtp, challengeId, challenge.email_otp_hash);
-    const waOk = verifyOtpHash(whatsappOtp, challengeId, challenge.whatsapp_otp_hash);
 
-    if (!emailOk || !waOk) {
+    if (!emailOk) {
       db.prepare('UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?').run(challengeId);
-      const which = !emailOk && !waOk ? 'Email OTP and WhatsApp OTP' : !emailOk ? 'Email OTP' : 'WhatsApp OTP';
-      res.status(400).json({ error: `Invalid ${which}. Both must match.` });
+      res.status(400).json({ error: 'Invalid Email OTP. Please check your inbox and try again.' });
       return;
     }
 
@@ -372,7 +349,7 @@ app.post('/api/auth/verify-otp', (req, res) => {
       const insertRes = db
         .prepare(`
           INSERT INTO students (name, school, class_id, email, whatsapp, guardian_phone, email_verified, whatsapp_verified, email_alerts, created_at, last_login_at)
-          VALUES (?, ?, ?, ?, ?, ?, 1, 1, 1, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?)
         `)
         .run(p.name, p.school, p.classId, challenge.email, challenge.whatsapp, p.guardianPhone, now, now);
       studentId = Number(insertRes.lastInsertRowid);

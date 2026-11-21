@@ -3,7 +3,7 @@ import { db, getSetting } from './db.ts';
 
 export interface GatewayStatus {
   emailMode: 'smtp' | 'apps_script' | 'sandbox';
-  whatsappMode: 'whatsapp_cloud' | 'apps_script' | 'sandbox';
+  whatsappMode: 'contact_only';
   sandboxActive: boolean;
 }
 
@@ -13,16 +13,14 @@ function getAppsScriptUrl(): string {
 
 export function getGatewayStatus(): GatewayStatus {
   const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
-  const hasWhatsApp = Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
   const hasAppsScript = Boolean(getAppsScriptUrl());
 
   const emailMode = hasSmtp ? 'smtp' : hasAppsScript ? 'apps_script' : 'sandbox';
-  const whatsappMode = hasWhatsApp ? 'whatsapp_cloud' : hasAppsScript ? 'apps_script' : 'sandbox';
 
   return {
     emailMode,
-    whatsappMode,
-    sandboxActive: emailMode === 'sandbox' || whatsappMode === 'sandbox',
+    whatsappMode: 'contact_only',
+    sandboxActive: emailMode === 'sandbox',
   };
 }
 
@@ -171,117 +169,6 @@ export async function dispatchEmail(params: {
     eventType: params.eventType,
     subject: params.subject,
     body: params.text,
-    status: 'sandbox',
-  });
-  return { ok: true, mode: 'sandbox' };
-}
-
-export async function dispatchWhatsAppOtp(params: {
-  phone: string;
-  otp: string;
-  studentName: string;
-}): Promise<{ ok: boolean; mode: string; errorMessage?: string }> {
-  const token = process.env.WHATSAPP_TOKEN?.trim();
-  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
-  const appsScriptUrl = getAppsScriptUrl();
-  const textBody = `AEO Verification Code for ${params.studentName}: ${params.otp}. Valid for 10 minutes.`;
-  let waCloudError = '';
-
-  if (token && phoneId) {
-    try {
-      const cleanPhone = params.phone.replace(/[^\d]/g, '');
-      const res = await fetch(`https://graph.facebook.com/v20.0/${phoneId}/messages`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        signal: AbortSignal.timeout(MAIL_FETCH_TIMEOUT_MS),
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          to: cleanPhone,
-          type: 'text',
-          text: { body: textBody },
-        }),
-      });
-      if (!res.ok) {
-        const errBody = await res.text();
-        throw new Error(`WhatsApp API ${res.status}: ${errBody}`);
-      }
-      recordNotification({
-        channel: 'whatsapp',
-        recipient: params.phone,
-        eventType: 'otp_verification',
-        subject: 'WhatsApp OTP',
-        body: 'OTP dispatched via WhatsApp Cloud API',
-        status: 'sent',
-      });
-      return { ok: true, mode: 'whatsapp_cloud' };
-    } catch (err) {
-      waCloudError = err instanceof Error ? err.message : 'WhatsApp dispatch error';
-      recordNotification({
-        channel: 'whatsapp',
-        recipient: params.phone,
-        eventType: 'otp_verification',
-        subject: 'WhatsApp OTP',
-        body: 'OTP dispatch failed',
-        status: 'failed',
-        errorMessage: waCloudError,
-      });
-      if (!appsScriptUrl) {
-        return { ok: false, mode: 'whatsapp_cloud', errorMessage: waCloudError };
-      }
-    }
-  }
-
-  if (appsScriptUrl) {
-    try {
-      const res = await fetch(appsScriptUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(MAIL_FETCH_TIMEOUT_MS),
-        body: JSON.stringify({
-          type: 'whatsapp',
-          to: params.phone,
-          text: textBody,
-          eventType: 'otp_verification',
-        }),
-      });
-      if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
-      recordNotification({
-        channel: 'whatsapp',
-        recipient: params.phone,
-        eventType: 'otp_verification',
-        subject: 'WhatsApp OTP',
-        body: 'OTP dispatched via Apps Script webhook',
-        status: 'sent',
-      });
-      return { ok: true, mode: 'apps_script' };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Apps Script webhook error';
-      recordNotification({
-        channel: 'whatsapp',
-        recipient: params.phone,
-        eventType: 'otp_verification',
-        subject: 'WhatsApp OTP',
-        body: 'OTP dispatch failed',
-        status: 'failed',
-        errorMessage: msg,
-      });
-      return {
-        ok: false,
-        mode: 'apps_script',
-        errorMessage: waCloudError ? `${waCloudError}; Apps Script fallback: ${msg}` : msg,
-      };
-    }
-  }
-
-  recordNotification({
-    channel: 'whatsapp',
-    recipient: params.phone,
-    eventType: 'otp_verification',
-    subject: 'WhatsApp OTP',
-    body: textBody,
     status: 'sandbox',
   });
   return { ok: true, mode: 'sandbox' };

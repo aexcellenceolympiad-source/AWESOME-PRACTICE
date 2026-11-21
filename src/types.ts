@@ -10,7 +10,7 @@ export interface ExamClass {
 
 export interface GatewayStatus {
   emailMode: 'smtp' | 'apps_script' | 'sandbox';
-  whatsappMode: 'whatsapp_cloud' | 'apps_script' | 'sandbox';
+  whatsappMode: 'whatsapp_cloud' | 'apps_script' | 'sandbox' | 'contact_only';
   sandboxActive: boolean;
 }
 

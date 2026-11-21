@@ -21,7 +21,7 @@ export default function App() {
   const [classes, setClasses] = useState<ExamClass[]>([]);
   const [gateway, setGateway] = useState<GatewayStatus>({
     emailMode: 'sandbox',
-    whatsappMode: 'sandbox',
+    whatsappMode: 'contact_only',
     sandboxActive: true,
   });
 
