@@ -108,6 +108,26 @@ export interface ReviewQuestion extends ExamQuestion {
   explanation_hi: string;
 }
 
+export interface TopicStat {
+  topic: string;
+  total: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  accuracy: number;
+  netMarks: number;
+}
+
+export interface AiAnalysisReport {
+  verdict: string;
+  strategyInsight: string;
+  strongTopics: string[];
+  weakTopics: string[];
+  actionPlan: string[];
+  lang: 'en' | 'hi';
+  generatedAt: string;
+}
+
 export interface AttemptResultSummary {
   attemptId: number;
   testId: number;
@@ -118,6 +138,7 @@ export interface AttemptResultSummary {
   unattemptedCount: number;
   accuracy: number;
   rank: number | null;
+  cohortPercentile?: number;
 }
 
 export interface LeaderboardEntry {

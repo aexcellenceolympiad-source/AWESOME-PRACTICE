@@ -23,6 +23,7 @@ import {
   notifyTestLiveToClass,
 } from './server/comms.ts';
 import { generateTestWithGemini, persistGeneratedTest, type GeneratedQuestion } from './server/aiGenerator.ts';
+import { generateAttemptAiAnalysis, solveQuestionDoubt, type AiAnalysisReport, type TopicStat } from './server/aiMentor.ts';
 import {
   computeNextRunIso,
   dispatchPendingResultEmailsForTest,
@@ -48,6 +49,41 @@ function normalizePhone(phone: string): string {
 
 function generateSixDigitOtp(): string {
   return String(crypto.randomInt(100000, 1000000));
+}
+
+function computeTopicStatsForQuestions(
+  questions: Array<{ id: number; topic: string; ans: number }>,
+  answersMap: Record<string, number>,
+  marksPerQ: number,
+  negMarks: number
+): TopicStat[] {
+  const byTopic = new Map<string, { total: number; correct: number; wrong: number; skipped: number }>();
+  for (const q of questions) {
+    const key = (q.topic || 'General').trim() || 'General';
+    const entry = byTopic.get(key) || { total: 0, correct: 0, wrong: 0, skipped: 0 };
+    entry.total += 1;
+    const sel = answersMap[String(q.id)];
+    if (sel === undefined || sel === null) {
+      entry.skipped += 1;
+    } else if (Number(sel) === q.ans) {
+      entry.correct += 1;
+    } else {
+      entry.wrong += 1;
+    }
+    byTopic.set(key, entry);
+  }
+  return Array.from(byTopic.entries()).map(([topic, s]) => {
+    const attempted = s.correct + s.wrong;
+    return {
+      topic,
+      total: s.total,
+      correct: s.correct,
+      wrong: s.wrong,
+      skipped: s.skipped,
+      accuracy: attempted > 0 ? Number(((s.correct / attempted) * 100).toFixed(1)) : 0,
+      netMarks: Number((s.correct * marksPerQ - s.wrong * negMarks).toFixed(2)),
+    };
+  });
 }
 
 function resolveOrCreateClass(classIdInput: unknown, classNameInput: unknown): { id: number; name: string } | null {
@@ -468,6 +504,7 @@ app.post('/api/student/tests/:testId/start', requireStudent, (req: AuthedRequest
         status: string;
         question_order: string;
         answers: string;
+        palette_meta?: string;
         warnings_count: number;
       }
     | undefined;
@@ -495,12 +532,16 @@ app.post('/api/student/tests/:testId/start', requireStudent, (req: AuthedRequest
       [shuffledIds[i], shuffledIds[j]] = [shuffledIds[j], shuffledIds[i]];
     }
     const nowIso = new Date().toISOString();
+    const initialMeta = JSON.stringify({
+      markedIds: [],
+      visitedIds: shuffledIds.length > 0 ? [shuffledIds[0]] : [],
+    });
     const insertRes = db
       .prepare(`
-        INSERT INTO attempts (test_id, student_id, started_at, status, question_order, answers, warnings_count)
-        VALUES (?, ?, ?, 'in_progress', ?, '{}', 0)
+        INSERT INTO attempts (test_id, student_id, started_at, status, question_order, answers, palette_meta, warnings_count)
+        VALUES (?, ?, ?, 'in_progress', ?, '{}', ?, 0)
       `)
-      .run(testId, studentId, nowIso, JSON.stringify(shuffledIds));
+      .run(testId, studentId, nowIso, JSON.stringify(shuffledIds), initialMeta);
 
     attempt = {
       id: Number(insertRes.lastInsertRowid),
@@ -508,6 +549,7 @@ app.post('/api/student/tests/:testId/start', requireStudent, (req: AuthedRequest
       status: 'in_progress',
       question_order: JSON.stringify(shuffledIds),
       answers: '{}',
+      palette_meta: initialMeta,
       warnings_count: 0,
     };
   }
@@ -550,12 +592,24 @@ app.post('/api/student/tests/:testId/start', requireStudent, (req: AuthedRequest
     return;
   }
 
+  let parsedPaletteMeta: { markedIds: number[]; visitedIds: number[] } = { markedIds: [], visitedIds: [] };
+  try {
+    const rawMeta = JSON.parse(attempt.palette_meta || '{}') as { markedIds?: unknown; visitedIds?: unknown };
+    parsedPaletteMeta = {
+      markedIds: Array.isArray(rawMeta.markedIds) ? rawMeta.markedIds.map(Number).filter(Number.isFinite) : [],
+      visitedIds: Array.isArray(rawMeta.visitedIds) ? rawMeta.visitedIds.map(Number).filter(Number.isFinite) : [],
+    };
+  } catch {
+    parsedPaletteMeta = { markedIds: [], visitedIds: [] };
+  }
+
   res.json({
     attempt: {
       id: attempt.id,
       started_at: attempt.started_at,
       warnings_count: attempt.warnings_count,
       answers: JSON.parse(attempt.answers || '{}') as Record<string, number>,
+      paletteMeta: parsedPaletteMeta,
       remainingSeconds,
     },
     test: {
@@ -577,13 +631,15 @@ app.post('/api/student/tests/:testId/start', requireStudent, (req: AuthedRequest
 app.post('/api/student/attempts/:attemptId/save-answer', requireStudent, (req: AuthedRequest, res) => {
   const attemptId = Number(req.params.attemptId);
   const studentId = req.auth!.studentId!;
-  const questionId = Number(req.body?.questionId);
-  const optionIndex = req.body?.optionIndex === null ? null : Number(req.body?.optionIndex);
+  const body = req.body as Record<string, unknown>;
+  const hasOptionUpdate = Object.prototype.hasOwnProperty.call(body || {}, 'optionIndex');
+  const questionId = Number(body?.questionId);
+  const optionIndex = body?.optionIndex === null ? null : Number(body?.optionIndex);
 
   const attempt = db
-    .prepare('SELECT id, student_id, test_id, status, answers FROM attempts WHERE id = ?')
+    .prepare('SELECT id, student_id, test_id, status, answers, palette_meta FROM attempts WHERE id = ?')
     .get(attemptId) as
-    | { id: number; student_id: number; test_id: number; status: string; answers: string }
+    | { id: number; student_id: number; test_id: number; status: string; answers: string; palette_meta?: string }
     | undefined;
 
   if (!attempt || attempt.student_id !== studentId) {
@@ -596,16 +652,43 @@ app.post('/api/student/attempts/:attemptId/save-answer', requireStudent, (req: A
   }
 
   const answers = JSON.parse(attempt.answers || '{}') as Record<string, number>;
-  if (optionIndex === null) {
-    delete answers[String(questionId)];
-  } else if (Number.isInteger(optionIndex) && optionIndex >= 0 && optionIndex <= 3) {
-    answers[String(questionId)] = optionIndex;
-  } else {
-    res.status(400).json({ error: 'Invalid option index.' });
-    return;
+  if (hasOptionUpdate) {
+    if (optionIndex === null) {
+      delete answers[String(questionId)];
+    } else if (Number.isInteger(optionIndex) && optionIndex >= 0 && optionIndex <= 3) {
+      answers[String(questionId)] = optionIndex;
+    } else {
+      res.status(400).json({ error: 'Invalid option index.' });
+      return;
+    }
   }
 
-  db.prepare('UPDATE attempts SET answers = ? WHERE id = ?').run(JSON.stringify(answers), attemptId);
+  let nextMetaStr = attempt.palette_meta || '{}';
+  if (Array.isArray(body?.markedIds) || Array.isArray(body?.visitedIds)) {
+    let curMeta: { markedIds: number[]; visitedIds: number[] } = { markedIds: [], visitedIds: [] };
+    try {
+      const p = JSON.parse(nextMetaStr) as { markedIds?: number[]; visitedIds?: number[] };
+      curMeta = {
+        markedIds: Array.isArray(p.markedIds) ? p.markedIds : [],
+        visitedIds: Array.isArray(p.visitedIds) ? p.visitedIds : [],
+      };
+    } catch {
+      curMeta = { markedIds: [], visitedIds: [] };
+    }
+    if (Array.isArray(body.markedIds)) {
+      curMeta.markedIds = body.markedIds.map(Number).filter(Number.isFinite);
+    }
+    if (Array.isArray(body.visitedIds)) {
+      curMeta.visitedIds = body.visitedIds.map(Number).filter(Number.isFinite);
+    }
+    nextMetaStr = JSON.stringify(curMeta);
+  }
+
+  db.prepare('UPDATE attempts SET answers = ?, palette_meta = ? WHERE id = ?').run(
+    JSON.stringify(answers),
+    nextMetaStr,
+    attemptId
+  );
   res.json({ ok: true });
 });
 
@@ -749,6 +832,7 @@ app.get('/api/student/attempts/:attemptId/review', requireStudent, (req: AuthedR
         status: string;
         question_order: string;
         answers: string;
+        ai_analysis_json?: string;
         score: number;
         correct_count: number;
         wrong_count: number;
@@ -768,6 +852,7 @@ app.get('/api/student/attempts/:attemptId/review', requireStudent, (req: AuthedR
     id: number;
     title: string;
     subject: string;
+    difficulty: string;
     covered_topics: string;
     next_topic_info: string;
     total_q: number;
@@ -816,22 +901,220 @@ app.get('/api/student/attempts/:attemptId/review', requireStudent, (req: AuthedR
     }
   ).cnt;
 
+  const topicStats = computeTopicStatsForQuestions(questions, answersMap, test.marks_per_q, test.neg_marks);
+  const maxScore = Number((test.total_q * test.marks_per_q).toFixed(2));
+  const cohortPercentile =
+    totalParticipants > 1 && attempt.rank
+      ? Number((((totalParticipants - attempt.rank + 1) / totalParticipants) * 100).toFixed(2))
+      : maxScore > 0
+      ? Number(Math.max(0, Math.min(100, (attempt.score / maxScore) * 100)).toFixed(2))
+      : 0;
+
+  let cachedAnalysis: AiAnalysisReport | null = null;
+  if (attempt.ai_analysis_json) {
+    try {
+      cachedAnalysis = JSON.parse(attempt.ai_analysis_json) as AiAnalysisReport;
+    } catch {
+      cachedAnalysis = null;
+    }
+  }
+
   res.json({
     attempt: {
       id: attempt.id,
+      attemptId: attempt.id,
       score: attempt.score,
-      maxScore: Number((test.total_q * test.marks_per_q).toFixed(2)),
+      maxScore,
       correctCount: attempt.correct_count,
       wrongCount: attempt.wrong_count,
       unattemptedCount: attempt.unattempted_count,
       accuracy: attempt.accuracy,
       rank: attempt.rank,
       totalParticipants,
+      cohortPercentile,
       submittedAt: attempt.submitted_at,
     },
     test,
+    topicStats,
+    aiAnalysis: cachedAnalysis,
     questions: detailedQuestions,
   });
+});
+
+app.post('/api/student/attempts/:attemptId/ai-analysis', requireStudent, async (req: AuthedRequest, res) => {
+  try {
+    const attemptId = Number(req.params.attemptId);
+    const studentId = req.auth!.studentId!;
+    const lang: 'en' | 'hi' = req.body?.lang === 'hi' ? 'hi' : 'en';
+    const force = req.body?.force === true;
+
+    const attempt = db
+      .prepare('SELECT * FROM attempts WHERE id = ? AND student_id = ?')
+      .get(attemptId, studentId) as
+      | {
+          id: number;
+          test_id: number;
+          status: string;
+          answers: string;
+          ai_analysis_json?: string;
+          score: number;
+          correct_count: number;
+          wrong_count: number;
+          unattempted_count: number;
+          accuracy: number;
+        }
+      | undefined;
+
+    if (!attempt || attempt.status === 'in_progress') {
+      res.status(404).json({ error: 'Submit your test first to generate AI Performance Coaching.' });
+      return;
+    }
+
+    if (!force && attempt.ai_analysis_json) {
+      try {
+        const cached = JSON.parse(attempt.ai_analysis_json) as AiAnalysisReport;
+        if (cached && cached.lang === lang && cached.verdict) {
+          res.json({ analysis: cached });
+          return;
+        }
+      } catch {
+        // Re-generate
+      }
+    }
+
+    const student = db
+      .prepare(`
+        SELECT s.name, c.name as class_name
+        FROM students s
+        JOIN classes c ON c.id = s.class_id
+        WHERE s.id = ?
+      `)
+      .get(studentId) as { name: string; class_name: string };
+
+    const test = db.prepare('SELECT * FROM tests WHERE id = ?').get(attempt.test_id) as {
+      id: number;
+      title: string;
+      subject: string;
+      difficulty: string;
+      next_topic_info: string;
+      total_q: number;
+      marks_per_q: number;
+      neg_marks: number;
+    };
+
+    const questions = db
+      .prepare('SELECT id, topic, en, options_en, ans FROM questions WHERE test_id = ? ORDER BY q_order ASC')
+      .all(attempt.test_id) as Array<{ id: number; topic: string; en: string; options_en: string; ans: number }>;
+
+    const answersMap = JSON.parse(attempt.answers || '{}') as Record<string, number>;
+    const topicStats = computeTopicStatsForQuestions(questions, answersMap, test.marks_per_q, test.neg_marks);
+
+    const wrongSamples = questions
+      .filter((q) => answersMap[String(q.id)] !== undefined && Number(answersMap[String(q.id)]) !== q.ans)
+      .slice(0, 5)
+      .map((q) => {
+        const opts = JSON.parse(q.options_en) as string[];
+        const selIdx = Number(answersMap[String(q.id)]);
+        return {
+          topic: q.topic,
+          question: q.en,
+          chosen: opts[selIdx] || `Option ${selIdx + 1}`,
+          correct: opts[q.ans] || `Option ${q.ans + 1}`,
+        };
+      });
+
+    const analysis = await generateAttemptAiAnalysis({
+      studentName: student?.name || 'Student',
+      className: student?.class_name || 'Candidate',
+      testTitle: test.title,
+      subject: test.subject,
+      difficulty: test.difficulty,
+      score: attempt.score,
+      maxScore: Number((test.total_q * test.marks_per_q).toFixed(2)),
+      correctCount: attempt.correct_count,
+      wrongCount: attempt.wrong_count,
+      unattemptedCount: attempt.unattempted_count,
+      accuracy: attempt.accuracy,
+      negMarksPerQ: test.neg_marks,
+      nextTopicInfo: test.next_topic_info,
+      topicStats,
+      wrongSamples,
+      lang,
+    });
+
+    db.prepare('UPDATE attempts SET ai_analysis_json = ? WHERE id = ?').run(JSON.stringify(analysis), attemptId);
+    res.json({ analysis });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'AI analysis failed.' });
+  }
+});
+
+app.post('/api/student/attempts/:attemptId/ai-doubt', requireStudent, async (req: AuthedRequest, res) => {
+  try {
+    const attemptId = Number(req.params.attemptId);
+    const studentId = req.auth!.studentId!;
+    const questionId = Number(req.body?.questionId);
+    const lang: 'en' | 'hi' = req.body?.lang === 'hi' ? 'hi' : 'en';
+    const doubtPrompt = String(req.body?.doubtPrompt || '').trim();
+
+    if (!questionId || !doubtPrompt) {
+      res.status(400).json({ error: 'Question ID and doubt prompt are required.' });
+      return;
+    }
+
+    const attempt = db
+      .prepare('SELECT id, test_id, status, answers FROM attempts WHERE id = ? AND student_id = ?')
+      .get(attemptId, studentId) as
+      | { id: number; test_id: number; status: string; answers: string }
+      | undefined;
+
+    if (!attempt || attempt.status === 'in_progress') {
+      res.status(403).json({ error: 'AI Tutor is unlocked only after test submission.' });
+      return;
+    }
+
+    const test = db.prepare('SELECT subject FROM tests WHERE id = ?').get(attempt.test_id) as { subject: string };
+    const question = db
+      .prepare('SELECT * FROM questions WHERE id = ? AND test_id = ?')
+      .get(questionId, attempt.test_id) as
+      | {
+          id: number;
+          topic: string;
+          en: string;
+          hi: string;
+          options_en: string;
+          options_hi: string;
+          ans: number;
+          explanation_en: string;
+          explanation_hi: string;
+        }
+      | undefined;
+
+    if (!question) {
+      res.status(404).json({ error: 'Question not found in this attempt.' });
+      return;
+    }
+
+    const answersMap = JSON.parse(attempt.answers || '{}') as Record<string, number>;
+    const selectedRaw = answersMap[String(question.id)];
+    const selectedIndex = selectedRaw === undefined ? null : Number(selectedRaw);
+
+    const answer = await solveQuestionDoubt({
+      subject: test?.subject || 'Science',
+      topic: question.topic,
+      questionText: lang === 'hi' ? question.hi : question.en,
+      options: JSON.parse(lang === 'hi' ? question.options_hi : question.options_en) as string[],
+      correctIndex: question.ans,
+      selectedIndex,
+      baseExplanation: lang === 'hi' ? question.explanation_hi : question.explanation_en,
+      doubtPrompt: doubtPrompt.slice(0, 600),
+      lang,
+    });
+
+    res.json({ answer });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'AI Tutor failed to respond.' });
+  }
 });
 
 // ---------- ADMIN AUTH & MISSION CONTROL ----------

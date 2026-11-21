@@ -264,6 +264,7 @@ export default function App() {
         <ExamWorkspace
           token={studentToken}
           studentId={student.id}
+          studentName={student.name}
           initialMode="instructions"
           selectedTest={route.test}
           onExitToDashboard={() => setRoute({ view: 'dashboard' })}
@@ -274,6 +275,7 @@ export default function App() {
         <ExamWorkspace
           token={studentToken}
           studentId={student.id}
+          studentName={student.name}
           initialMode="review"
           reviewAttemptId={route.attemptId}
           onExitToDashboard={() => setRoute({ view: 'dashboard' })}

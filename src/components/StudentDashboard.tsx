@@ -269,7 +269,7 @@ export default function StudentDashboard({
               Available Examinations ({liveTests.length})
             </h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              Open anytime until attempted
+              NTA JEE Main CBT Mode · AI Coach &amp; Doubt Tutor after submit
             </span>
           </div>
 
@@ -334,7 +334,7 @@ export default function StudentDashboard({
                     className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
                   >
                     <Play className="h-4 w-4" />
-                    {t.attempt_status === 'in_progress' ? 'Resume Test' : 'Start Test'}
+                    {t.attempt_status === 'in_progress' ? 'Resume CBT Test' : 'Start CBT Test'}
                   </button>
                 </div>
               ))}
@@ -656,7 +656,7 @@ export default function StudentDashboard({
                                   className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:bg-blue-700 dark:hover:bg-blue-800 whitespace-nowrap shrink-0"
                                 >
                                   <Eye className="h-3.5 w-3.5" />
-                                  Review
+                                  AI Review
                                 </button>
                               )}
                             </div>

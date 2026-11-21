@@ -162,6 +162,8 @@ export function initDatabase(): void {
       status TEXT NOT NULL,
       question_order TEXT NOT NULL,
       answers TEXT NOT NULL DEFAULT '{}',
+      palette_meta TEXT NOT NULL DEFAULT '{}',
+      ai_analysis_json TEXT NOT NULL DEFAULT '',
       warnings_count INTEGER NOT NULL DEFAULT 0,
       score REAL NOT NULL DEFAULT 0,
       correct_count INTEGER NOT NULL DEFAULT 0,
@@ -212,6 +214,8 @@ export function initDatabase(): void {
   ensureColumn('tests', 'covered_topics', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('tests', 'next_topic_info', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('tests', 'never_expire', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('attempts', 'palette_meta', "TEXT NOT NULL DEFAULT '{}'");
+  ensureColumn('attempts', 'ai_analysis_json', "TEXT NOT NULL DEFAULT ''");
 
   // Ensure existing tests remain open (never expire automatically)
   db.exec("UPDATE tests SET status = 'live', never_expire = 1, review_published = 1 WHERE status = 'expired'");
