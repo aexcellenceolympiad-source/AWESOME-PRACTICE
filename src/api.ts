@@ -29,7 +29,7 @@ export async function apiRequest<T>(
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Request timed out. The server or mail gateway took too long to respond.');
+      throw new Error('Request timed out. The server took too long to respond.');
     }
     throw err;
   } finally {
@@ -46,7 +46,18 @@ export async function apiRequest<T>(
 
   if (!res.ok) {
     const errMsg = typeof data.error === 'string' ? data.error : `HTTP ${res.status}`;
-    throw new Error(errMsg);
+    const errCode = typeof data.code === 'string' ? data.code : '';
+    if (res.status === 401 && options.token && typeof window !== 'undefined') {
+      if (path.startsWith('/api/admin')) {
+        window.dispatchEvent(new CustomEvent('ap:admin-unauthorized', { detail: { message: errMsg, code: errCode } }));
+      } else if (!path.startsWith('/api/auth/google') && !path.startsWith('/api/auth/logout')) {
+        window.dispatchEvent(new CustomEvent('ap:student-unauthorized', { detail: { message: errMsg, code: errCode } }));
+      }
+    }
+    const err = new Error(errMsg) as Error & { status?: number; code?: string };
+    err.status = res.status;
+    err.code = errCode;
+    throw err;
   }
 
   return data as T;

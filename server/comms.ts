@@ -81,6 +81,11 @@ export async function dispatchEmail(params: {
         }),
       });
       const bodyText = await res.text();
+      if (res.status === 401 || res.status === 403) {
+        throw new Error(
+          `Apps Script HTTP ${res.status} (Unauthorized). In Google Apps Script, set "Execute as: Me" AND "Who has access: Anyone" (not "Only myself" or "Anyone with Google account"), and ensure your URL ends with /exec (not /dev).`
+        );
+      }
       if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
 
       let parsed: { ok?: boolean; error?: string } | null = null;
@@ -215,14 +220,14 @@ export async function notifyTestLiveToClass(test: {
     const message = [
       `Hello ${s.name},`,
       ``,
-      `A new test is now LIVE inside your AEO Portal for ${test.className}.`,
+      `A new test is now LIVE inside your Awesome Practice Portal for ${test.className}.`,
       `Test: ${test.title}`,
       `Subject: ${test.subject} | Difficulty: ${test.difficulty}`,
       `Covered Topic(s): ${test.coveredTopics}`,
       test.nextTopicInfo ? `Next Upcoming Topic: ${test.nextTopicInfo}` : '',
       `Total Questions: ${test.totalQ} MCQs (Bilingual EN/HI) | Duration: ${test.durationMins} Minutes`,
       ``,
-      `Attempt anytime inside the AEO Software: ${portalUrl}`,
+      `Attempt anytime inside Awesome Practice: ${portalUrl}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -241,7 +246,7 @@ export async function notifyTestLiveToClass(test: {
       emailTasks.push(async () => {
         const res = await dispatchEmail({
           to: s.email,
-          subject: `[AEO] ${alertTitle}`,
+          subject: `[Awesome Practice] ${alertTitle}`,
           text: message,
           eventType: 'test_live',
           studentId: s.id,
@@ -277,7 +282,7 @@ export async function sendResultEmailToStudent(params: {
   totalParticipants: number;
 }): Promise<boolean> {
   const portalUrl = process.env.APP_URL || 'http://localhost:3000';
-  const subjectLine = `[AEO Result] ${params.testTitle} — Score ${params.score}/${params.maxScore}`;
+  const subjectLine = `[Awesome Practice Result] ${params.testTitle} — Score ${params.score}/${params.maxScore}`;
   const body = [
     `Hello ${params.studentName},`,
     ``,
@@ -289,7 +294,7 @@ export async function sendResultEmailToStudent(params: {
     `Accuracy: ${params.accuracy}%`,
     params.nextTopicInfo ? `\nNext Test Topic(s) to Prepare: ${params.nextTopicInfo}` : '',
     ``,
-    `View full Leaderboard and Bilingual Solutions inside the AEO Software: ${portalUrl}`,
+    `View full Leaderboard and Bilingual Solutions inside Awesome Practice: ${portalUrl}`,
   ]
     .filter(Boolean)
     .join('\n');

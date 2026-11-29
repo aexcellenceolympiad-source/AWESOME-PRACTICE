@@ -21,10 +21,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Academic Excellence Olympiad',
-          short_name: 'AEO Exam',
+          name: 'Awesome Practice',
+          short_name: 'Awesome Practice',
           description:
-            'Autonomous AI-powered bilingual olympiad and competitive exam portal with scheduled PYQ test generation, dual verification, and instant leaderboards.',
+            'Bilingual competitive and olympiad practice portal with scheduled PYQ test series, NTA CBT exam interface, and instant leaderboards.',
           theme_color: '#1d4ed8',
           background_color: '#f8fafc',
           display: 'standalone',
@@ -53,6 +53,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [

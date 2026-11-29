@@ -61,7 +61,7 @@ export function exportTestResultsToExcel(
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Results');
-  XLSX.writeFile(wb, `AEO_Results_${test.title.replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`);
+  XLSX.writeFile(wb, `Awesome_Practice_Results_${test.title.replace(/[^a-zA-Z0-9]/g, '_')}.xlsx`);
 }
 
 export function exportTestResultsToPdf(
@@ -112,7 +112,7 @@ export function exportTestResultsToPdf(
     headStyles: { fillColor: [29, 78, 216], textColor: 255 },
   });
 
-  doc.save(`AEO_Merit_List_${test.title.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
+  doc.save(`Awesome_Practice_Merit_List_${test.title.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
 }
 
 export function downloadStudentScorecardPdf(params: {
@@ -167,5 +167,5 @@ export function downloadStudentScorecardPdf(params: {
     headStyles: { fillColor: [15, 23, 42], textColor: 255 },
   });
 
-  doc.save(`AEO_Scorecard_${params.testTitle.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
+  doc.save(`Awesome_Practice_Scorecard_${params.testTitle.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
 }

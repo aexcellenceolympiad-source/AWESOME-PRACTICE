@@ -3,7 +3,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured in server secrets.');
+    throw new Error('Performance analytics engine is not configured on the server.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -200,7 +200,7 @@ Provide:
 
   const reply = (response.text ?? '').trim();
   if (!reply) {
-    throw new Error('AI Tutor returned an empty explanation.');
+    throw new Error('Doubt Solver could not generate an explanation.');
   }
   return reply;
 }

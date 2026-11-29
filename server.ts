@@ -8,12 +8,13 @@ import { db, getSetting, initDatabase, logAutomation, parseSyllabusTopics, setSe
 import {
   claimFirstAdminPassword,
   getAdminAuthStatus,
-  hashOtp,
   requireAdmin,
   requireStudent,
+  signGoogleRegistrationToken,
   signToken,
   verifyAdminPassword,
-  verifyOtpHash,
+  verifyFirebaseIdToken,
+  verifyGoogleRegistrationToken,
   type AuthedRequest,
 } from './server/security.ts';
 import {
@@ -46,8 +47,18 @@ function normalizePhone(phone: string): string {
   return phone.replace(/[^\d+]/g, '').trim();
 }
 
-function generateSixDigitOtp(): string {
-  return String(crypto.randomInt(100000, 1000000));
+const STUDENT_PERMANENT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 3650; // 10 years until explicit logout or another device login
+
+function getPublicStudentProfile(studentId: number) {
+  return db
+    .prepare(`
+      SELECT s.id, s.name, s.school, s.class_id, c.name as class_name, c.code as class_code,
+             s.email, s.whatsapp, s.guardian_phone, s.email_alerts, s.created_at, s.last_login_at
+      FROM students s
+      JOIN classes c ON c.id = s.class_id
+      WHERE s.id = ?
+    `)
+    .get(studentId);
 }
 
 function computeTopicStatsForQuestions(
@@ -129,259 +140,184 @@ app.get('/api/public/config', (_req, res) => {
     .prepare('SELECT id, name, code, description FROM classes WHERE is_active = 1 ORDER BY sort_order ASC, id ASC')
     .all();
   res.json({
-    branding: getSetting('branding', 'ACADEMIC EXCELLENCE OLYMPIAD'),
+    branding: getSetting('branding', 'AWESOME PRACTICE'),
     classes,
     gateway: getGatewayStatus(),
   });
 });
 
-// ---------- STUDENT DUAL-VERIFICATION AUTH (EMAIL + WHATSAPP) ----------
+// ---------- STUDENT GOOGLE AUTH & SINGLE-DEVICE PERSISTENT SESSION ----------
 
-app.post('/api/auth/send-otp', async (req, res) => {
+app.post('/api/auth/google', async (req, res) => {
   try {
     const body = req.body as Record<string, unknown>;
-    const mode = body.mode === 'login' ? 'login' : 'signup';
-    const email = String(body.email || '').trim().toLowerCase();
-    const whatsapp = normalizePhone(String(body.whatsapp || ''));
+    const idToken = String(body.idToken || '').trim();
+    const deviceId = String(body.deviceId || '').trim().slice(0, 128);
 
-    if (!isValidEmail(email)) {
-      res.status(400).json({ error: 'Please enter a valid email address.' });
-      return;
-    }
-    if (whatsapp.replace(/\D/g, '').length < 10) {
-      res.status(400).json({ error: 'Please enter a valid 10+ digit WhatsApp number.' });
+    if (!idToken) {
+      res.status(400).json({ error: 'Google authentication token is required.' });
       return;
     }
 
-    let studentName = 'Student';
-    let payload: Record<string, unknown> = {};
+    const verified = await verifyFirebaseIdToken(idToken);
+    const now = new Date().toISOString();
 
-    if (mode === 'signup') {
-      const name = String(body.name || '').trim();
-      const school = String(body.school || '').trim();
-      const classId = Number(body.classId);
-      const guardianPhone = normalizePhone(String(body.guardianPhone || ''));
+    const existing = db
+      .prepare('SELECT id FROM students WHERE LOWER(email) = LOWER(?)')
+      .get(verified.email) as { id: number } | undefined;
 
-      if (!name || !school || !Number.isInteger(classId) || guardianPhone.replace(/\D/g, '').length < 10) {
-        res.status(400).json({ error: 'All student details (Name, School, Class, Email, WhatsApp, Guardian Phone) are required.' });
-        return;
-      }
-
-      const cls = db.prepare('SELECT id FROM classes WHERE id = ? AND is_active = 1').get(classId);
-      if (!cls) {
-        res.status(400).json({ error: 'Selected class/course is not available.' });
-        return;
-      }
-
-      const existingByEmail = db.prepare('SELECT id, whatsapp FROM students WHERE email = ?').get(email) as
-        | { id: number; whatsapp: string }
-        | undefined;
-      const existingByPhone = db.prepare('SELECT id, email FROM students WHERE whatsapp = ?').get(whatsapp) as
-        | { id: number; email: string }
-        | undefined;
-
-      if (existingByEmail && existingByEmail.whatsapp !== whatsapp) {
-        res.status(409).json({ error: 'This email is already registered with a different WhatsApp number. Please use Student Login.' });
-        return;
-      }
-      if (existingByPhone && existingByPhone.email !== email) {
-        res.status(409).json({ error: 'This WhatsApp number is already registered with a different email. Please use Student Login.' });
-        return;
-      }
-
-      studentName = name;
-      payload = { name, school, classId, guardianPhone };
-    } else {
-      const existing = db
-        .prepare('SELECT id, name, email, whatsapp FROM students WHERE email = ? AND whatsapp = ?')
-        .get(email, whatsapp) as { id: number; name: string; email: string; whatsapp: string } | undefined;
-
-      if (!existing) {
-        res.status(404).json({
-          error: 'No student account found matching BOTH this Email and WhatsApp number. Please check or sign up first.',
-        });
-        return;
-      }
-      studentName = existing.name;
-    }
-
-    const challengeId = crypto.randomUUID();
-    const emailOtp = generateSixDigitOtp();
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
-
-    db.prepare(`
-      INSERT INTO otp_challenges (id, email, whatsapp, email_otp_hash, whatsapp_otp_hash, mode, payload_json, attempts, expires_at, created_at)
-      VALUES (?, ?, ?, ?, '', ?, ?, 0, ?, ?)
-    `).run(
-      challengeId,
-      email,
-      whatsapp,
-      hashOtp(emailOtp, challengeId),
-      mode,
-      JSON.stringify(payload),
-      expiresAt,
-      now.toISOString()
-    );
-
-    const emailRes = await dispatchEmail({
-      to: email,
-      subject: `[AEO] Email Verification OTP: ${emailOtp}`,
-      text: `Hello ${studentName},\n\nYour AEO Email Verification OTP is: ${emailOtp}\nValid for 10 minutes.\n\nAll verification codes, test alerts, and official scorecards are delivered to this email.`,
-      eventType: 'otp_verification',
-    });
-
-    if (!emailRes.ok) {
-      db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
-      const errDetail = emailRes.errorMessage || emailRes.mode;
-      const isSmtpBlocked =
-        emailRes.mode === 'smtp' &&
-        /timeout|etimedout|econnrefused|enotfound|socket|connection/i.test(errDetail);
-      res.status(502).json({
-        error: isSmtpBlocked
-          ? `Email OTP failed (${errDetail}). Note: Render Free tier blocks outbound SMTP ports (465/587). Fix: remove SMTP_* env vars from Render and configure Google Apps Script Webhook URL (HTTPS), or leave both empty for Sandbox mode.`
-          : `Email OTP failed (${errDetail}). Please check your email gateway settings or Gmail App Password.`,
+    if (!existing) {
+      const registrationToken = signGoogleRegistrationToken({
+        email: verified.email,
+        name: verified.name || 'Student',
+        googleUid: verified.uid,
+      });
+      res.json({
+        needsProfile: true,
+        registrationToken,
+        googleProfile: {
+          email: verified.email,
+          name: verified.name || '',
+        },
       });
       return;
     }
 
-    const gateway = getGatewayStatus();
-    const responsePayload: Record<string, unknown> = {
-      challengeId,
-      emailMode: emailRes.mode,
-      whatsappMode: 'contact_only',
-      expiresAt,
-    };
+    const sessionId = crypto.randomUUID();
+    db.prepare(`
+      UPDATE students
+      SET google_uid = ?, email_verified = 1, active_session_id = ?, active_device_id = ?, last_login_at = ?
+      WHERE id = ?
+    `).run(verified.uid, sessionId, deviceId, now, existing.id);
 
-    if (gateway.sandboxActive) {
-      responsePayload.sandboxOtpPreview = {
-        emailOtp: emailRes.mode === 'sandbox' ? emailOtp : undefined,
-      };
-    }
+    const student = getPublicStudentProfile(existing.id);
+    const token = signToken(
+      { role: 'student', sub: verified.email, studentId: existing.id, sid: sessionId },
+      STUDENT_PERMANENT_SESSION_TTL_SECONDS
+    );
 
-    res.json(responsePayload);
+    res.json({ needsProfile: false, token, student });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to dispatch Email OTP.' });
+    res.status(401).json({
+      error: err instanceof Error ? err.message : 'Google Sign-In verification failed.',
+    });
   }
 });
 
-app.post('/api/auth/verify-otp', (req, res) => {
+app.post('/api/auth/google/complete', (req, res) => {
   try {
     const body = req.body as Record<string, unknown>;
-    const challengeId = String(body.challengeId || '').trim();
-    const emailOtp = String(body.emailOtp || '').trim();
+    const registrationToken = String(body.registrationToken || '').trim();
+    const name = String(body.name || '').trim();
+    const school = String(body.school || '').trim();
+    const classId = Number(body.classId);
+    const whatsapp = normalizePhone(String(body.whatsapp || ''));
+    const guardianPhone = normalizePhone(String(body.guardianPhone || ''));
+    const deviceId = String(body.deviceId || '').trim().slice(0, 128);
 
-    if (!challengeId || !emailOtp) {
-      res.status(400).json({ error: 'Email 6-digit OTP is required.' });
+    if (!registrationToken) {
+      res.status(400).json({ error: 'Google registration session expired. Please Sign in with Google again.' });
       return;
     }
 
-    const challenge = db.prepare('SELECT * FROM otp_challenges WHERE id = ?').get(challengeId) as
-      | {
-          id: string;
-          email: string;
-          whatsapp: string;
-          email_otp_hash: string;
-          mode: string;
-          payload_json: string;
-          attempts: number;
-          expires_at: string;
-        }
-      | undefined;
-
-    if (!challenge) {
-      res.status(404).json({ error: 'OTP session not found or already used. Please request a new code.' });
+    const verified = verifyGoogleRegistrationToken(registrationToken);
+    if (!verified) {
+      res.status(401).json({ error: 'Google registration session expired. Please Sign in with Google again.' });
       return;
     }
 
-    if (new Date(challenge.expires_at).getTime() < Date.now()) {
-      db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
-      res.status(400).json({ error: 'Email OTP expired. Please request a fresh code.' });
+    if (!name || !school || !Number.isInteger(classId)) {
+      res.status(400).json({ error: 'Student Name, School, and Target Class/Exam are required.' });
+      return;
+    }
+    if (whatsapp.replace(/\D/g, '').length < 10) {
+      res.status(400).json({ error: 'Please enter a valid 10+ digit WhatsApp contact number.' });
+      return;
+    }
+    if (guardianPhone.replace(/\D/g, '').length < 10) {
+      res.status(400).json({ error: 'Please enter a valid 10+ digit Guardian phone number.' });
       return;
     }
 
-    if (challenge.attempts >= 5) {
-      db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
-      res.status(429).json({ error: 'Too many failed OTP attempts. Please request a new code.' });
-      return;
-    }
-
-    const emailOk = verifyOtpHash(emailOtp, challengeId, challenge.email_otp_hash);
-
-    if (!emailOk) {
-      db.prepare('UPDATE otp_challenges SET attempts = attempts + 1 WHERE id = ?').run(challengeId);
-      res.status(400).json({ error: 'Invalid Email OTP. Please check your inbox and try again.' });
+    const cls = db.prepare('SELECT id FROM classes WHERE id = ? AND is_active = 1').get(classId);
+    if (!cls) {
+      res.status(400).json({ error: 'Selected class/exam track is not available.' });
       return;
     }
 
     const now = new Date().toISOString();
+    const sessionId = crypto.randomUUID();
     let studentId: number;
 
-    const existing = db
-      .prepare('SELECT id FROM students WHERE email = ? AND whatsapp = ?')
-      .get(challenge.email, challenge.whatsapp) as { id: number } | undefined;
+    const existingByEmail = db
+      .prepare('SELECT id FROM students WHERE LOWER(email) = LOWER(?)')
+      .get(verified.email) as { id: number } | undefined;
 
-    if (existing) {
-      studentId = existing.id;
-      if (challenge.mode === 'signup') {
-        const p = JSON.parse(challenge.payload_json || '{}') as {
-          name?: string;
-          school?: string;
-          classId?: number;
-          guardianPhone?: string;
-        };
-        db.prepare(`
-          UPDATE students
-          SET name = COALESCE(?, name), school = COALESCE(?, school), class_id = COALESCE(?, class_id),
-              guardian_phone = COALESCE(?, guardian_phone), last_login_at = ?
-          WHERE id = ?
-        `).run(p.name, p.school, p.classId, p.guardianPhone, now, studentId);
-      } else {
-        db.prepare('UPDATE students SET last_login_at = ? WHERE id = ?').run(now, studentId);
-      }
+    if (existingByEmail) {
+      studentId = existingByEmail.id;
+      db.prepare(`
+        UPDATE students
+        SET google_uid = ?, email_verified = 1, active_session_id = ?, active_device_id = ?, last_login_at = ?
+        WHERE id = ?
+      `).run(verified.googleUid, sessionId, deviceId, now, studentId);
     } else {
-      const p = JSON.parse(challenge.payload_json || '{}') as {
-        name: string;
-        school: string;
-        classId: number;
-        guardianPhone: string;
-      };
+      const existingByPhone = db
+        .prepare('SELECT id, email FROM students WHERE whatsapp = ?')
+        .get(whatsapp) as { id: number; email: string } | undefined;
+
+      if (existingByPhone && existingByPhone.email.toLowerCase() !== verified.email.toLowerCase()) {
+        res.status(409).json({
+          error: 'This WhatsApp number is already linked to another student account. Please enter your own WhatsApp number.',
+        });
+        return;
+      }
+
       const insertRes = db
         .prepare(`
-          INSERT INTO students (name, school, class_id, email, whatsapp, guardian_phone, email_verified, whatsapp_verified, email_alerts, created_at, last_login_at)
-          VALUES (?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?)
+          INSERT INTO students (
+            name, school, class_id, email, whatsapp, guardian_phone,
+            email_verified, whatsapp_verified, email_alerts,
+            google_uid, active_session_id, active_device_id, created_at, last_login_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?, ?, ?, ?)
         `)
-        .run(p.name, p.school, p.classId, challenge.email, challenge.whatsapp, p.guardianPhone, now, now);
+        .run(
+          name,
+          school,
+          classId,
+          verified.email,
+          whatsapp,
+          guardianPhone,
+          verified.googleUid,
+          sessionId,
+          deviceId,
+          now,
+          now
+        );
       studentId = Number(insertRes.lastInsertRowid);
     }
 
-    db.prepare('DELETE FROM otp_challenges WHERE id = ?').run(challengeId);
+    const student = getPublicStudentProfile(studentId);
+    const token = signToken(
+      { role: 'student', sub: verified.email, studentId, sid: sessionId },
+      STUDENT_PERMANENT_SESSION_TTL_SECONDS
+    );
 
-    const student = db
-      .prepare(`
-        SELECT s.*, c.name as class_name, c.code as class_code
-        FROM students s
-        JOIN classes c ON c.id = s.class_id
-        WHERE s.id = ?
-      `)
-      .get(studentId);
-
-    const token = signToken({ role: 'student', sub: challenge.email, studentId });
     res.json({ token, student });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'OTP verification failed.' });
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to complete student profile.' });
   }
 });
 
+app.post('/api/auth/logout', requireStudent, (req: AuthedRequest, res) => {
+  db.prepare("UPDATE students SET active_session_id = '', active_device_id = '' WHERE id = ?").run(
+    req.auth?.studentId
+  );
+  res.json({ ok: true });
+});
+
 app.get('/api/auth/me', requireStudent, (req: AuthedRequest, res) => {
-  const student = db
-    .prepare(`
-      SELECT s.*, c.name as class_name, c.code as class_code
-      FROM students s
-      JOIN classes c ON c.id = s.class_id
-      WHERE s.id = ?
-    `)
-    .get(req.auth?.studentId);
+  const student = getPublicStudentProfile(req.auth!.studentId!);
   if (!student) {
     res.status(404).json({ error: 'Student account not found.' });
     return;
@@ -966,7 +902,7 @@ app.post('/api/student/attempts/:attemptId/ai-analysis', requireStudent, async (
       | undefined;
 
     if (!attempt || attempt.status === 'in_progress') {
-      res.status(404).json({ error: 'Submit your test first to generate AI Performance Coaching.' });
+      res.status(404).json({ error: 'Submit your test first to view Performance Coaching.' });
       return;
     }
 
@@ -1045,7 +981,7 @@ app.post('/api/student/attempts/:attemptId/ai-analysis', requireStudent, async (
     db.prepare('UPDATE attempts SET ai_analysis_json = ? WHERE id = ?').run(JSON.stringify(analysis), attemptId);
     res.json({ analysis });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'AI analysis failed.' });
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Performance analysis failed.' });
   }
 });
 
@@ -1069,7 +1005,7 @@ app.post('/api/student/attempts/:attemptId/ai-doubt', requireStudent, async (req
       | undefined;
 
     if (!attempt || attempt.status === 'in_progress') {
-      res.status(403).json({ error: 'AI Tutor is unlocked only after test submission.' });
+      res.status(403).json({ error: 'Doubt Solver is unlocked only after test submission.' });
       return;
     }
 
@@ -1113,7 +1049,7 @@ app.post('/api/student/attempts/:attemptId/ai-doubt', requireStudent, async (req
 
     res.json({ answer });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'AI Tutor failed to respond.' });
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Doubt Solver failed to respond.' });
   }
 });
 
@@ -1161,7 +1097,7 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
   res.json({
     metrics: { totalStudents, liveTests, totalTests, activeSchedules, totalAttempts },
     settings: {
-      branding: getSetting('branding', 'ACADEMIC EXCELLENCE OLYMPIAD'),
+      branding: getSetting('branding', 'AWESOME PRACTICE'),
       automationPaused: getSetting('automation_paused', '0') === '1',
       appsScriptWebhookUrl: getSetting('apps_script_webhook_url', ''),
     },
@@ -1200,8 +1136,8 @@ app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
   }
   const result = await dispatchEmail({
     to,
-    subject: '[AEO] Test Email — Google Apps Script Working!',
-    text: 'Congratulations! Your Academic Excellence Olympiad portal successfully delivered this email via Google Apps Script HTTPS.',
+    subject: '[Awesome Practice] Test Email — Google Apps Script Working!',
+    text: 'Congratulations! Your Awesome Practice portal successfully delivered this email via Google Apps Script HTTPS.',
     eventType: 'admin_test',
   });
   if (!result.ok) {
@@ -1437,8 +1373,8 @@ app.post('/api/admin/schedules/:id/run-now', requireAdmin, async (req, res) => {
     const out = await executeScheduleNow(id, 'manual');
     res.json({ ok: true, ...out });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'AI generation failed.';
-    logAutomation('Manual AI Run Failed', 'error', msg, Number(req.params.id), null);
+    const msg = err instanceof Error ? err.message : 'Question generation failed.';
+    logAutomation('Manual Schedule Run Failed', 'error', msg, Number(req.params.id), null);
     res.status(500).json({ error: msg });
   }
 });
@@ -1536,7 +1472,7 @@ app.post('/api/admin/tests/generate-ai', requireAdmin, async (req, res) => {
 
     res.json({ ok: true, testId, questionCount: questions.length, notifiedCount, coveredTopics: coveredTopicsLabel });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'AI generation failed.' });
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Question generation failed.' });
   }
 });
 
@@ -1719,7 +1655,7 @@ async function startServer() {
   startScheduler();
 
   app.listen(port, '0.0.0.0', () => {
-    console.log(`AEO Server listening on http://0.0.0.0:${port}`);
+    console.log(`Awesome Practice Server listening on http://0.0.0.0:${port}`);
   });
 }
 

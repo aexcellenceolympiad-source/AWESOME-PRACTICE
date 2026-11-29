@@ -151,7 +151,7 @@ export default function StudentDashboard({
   }> = [
     { id: 'all', label: 'All Overview', icon: LayoutGrid },
     { id: 'tests', label: 'Live Tests', count: liveTests.length, icon: BookOpenCheck },
-    { id: 'schedule', label: 'AI Schedule', count: schedules.length, icon: CalendarClock },
+    { id: 'schedule', label: 'Auto Schedule', count: schedules.length, icon: CalendarClock },
     { id: 'results', label: 'Results & Ranks', count: completedTests.length, icon: Trophy },
     { id: 'alerts', label: 'Alerts', count: notifications.length, icon: Bell },
   ];
@@ -269,7 +269,7 @@ export default function StudentDashboard({
               Available Examinations ({liveTests.length})
             </h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              NTA JEE Main CBT Mode · AI Coach &amp; Doubt Tutor after submit
+              NTA CBT Mode · Performance Coach &amp; Doubt Solver after submit
             </span>
           </div>
 
@@ -285,7 +285,7 @@ export default function StudentDashboard({
                 All currently published tests for {student.class_name} have been attempted.
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                You will receive an email notification as soon as the next scheduled AI paper is published.
+                You will receive an email notification as soon as the next scheduled paper is published.
               </p>
             </div>
           ) : (
@@ -351,13 +351,13 @@ export default function StudentDashboard({
               <div className="flex items-center gap-2">
                 <CalendarClock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                 <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  Upcoming Automated AI Schedule
+                  Upcoming Automated Test Schedule
                 </h2>
               </div>
 
               {schedules.length === 0 ? (
                 <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                  No recurring AI schedules are currently active for {student.class_name}.
+                  No recurring test schedules are currently active for {student.class_name}.
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -656,7 +656,7 @@ export default function StudentDashboard({
                                   className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:bg-blue-700 dark:hover:bg-blue-800 whitespace-nowrap shrink-0"
                                 >
                                   <Eye className="h-3.5 w-3.5" />
-                                  AI Review
+                                  Review &amp; Coach
                                 </button>
                               )}
                             </div>

@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Lock, LogOut, Moon, ShieldCheck, Sun, UserCheck, X } from 'lucide-react';
+import { signOut } from 'firebase/auth';
 import { apiRequest } from './api';
+import { auth } from './firebase';
 import AuthPortal from './components/AuthPortal';
 import StudentDashboard from './components/StudentDashboard';
 import ExamWorkspace from './components/ExamWorkspace';
@@ -15,9 +17,43 @@ type ActiveRoute =
   | { view: 'review'; attemptId: number }
   | { view: 'admin' };
 
+const STUDENT_TOKEN_KEY = 'ap_student_token_v1';
+const STUDENT_PROFILE_KEY = 'ap_student_profile_v1';
+const DEVICE_ID_KEY = 'ap_device_id_v1';
+
+export function getOrCreateDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_KEY);
+    if (existing && existing.trim().length > 0) return existing;
+    const created =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(DEVICE_ID_KEY, created);
+    return created;
+  } catch {
+    return `dev-${Date.now()}`;
+  }
+}
+
+function readStoredStudentSession(): { token: string | null; student: StudentProfile | null } {
+  try {
+    const token = localStorage.getItem(STUDENT_TOKEN_KEY);
+    const rawProfile = localStorage.getItem(STUDENT_PROFILE_KEY);
+    if (!token || !rawProfile) return { token: null, student: null };
+    const parsed = JSON.parse(rawProfile) as StudentProfile;
+    if (!parsed || !parsed.id) return { token: null, student: null };
+    return { token, student: parsed };
+  } catch {
+    return { token: null, student: null };
+  }
+}
+
 export default function App() {
+  const initialSession = readStoredStudentSession();
+
   const [darkMode, setDarkMode] = useState(false);
-  const [branding, setBranding] = useState('ACADEMIC EXCELLENCE OLYMPIAD');
+  const [branding, setBranding] = useState('AWESOME PRACTICE');
   const [classes, setClasses] = useState<ExamClass[]>([]);
   const [gateway, setGateway] = useState<GatewayStatus>({
     emailMode: 'sandbox',
@@ -25,12 +61,17 @@ export default function App() {
     sandboxActive: true,
   });
 
-  // In-memory session tokens (never persisted in localStorage/sessionStorage)
-  const [studentToken, setStudentToken] = useState<string | null>(null);
-  const [student, setStudent] = useState<StudentProfile | null>(null);
+  // Persistent student session on device until explicit Exit or new-device login
+  const [studentToken, setStudentToken] = useState<string | null>(initialSession.token);
+  const [student, setStudent] = useState<StudentProfile | null>(initialSession.student);
+  const [sessionNotice, setSessionNotice] = useState<string>('');
+
+  // Admin session (in-memory only, password protected)
   const [adminToken, setAdminToken] = useState<string | null>(null);
 
-  const [route, setRoute] = useState<ActiveRoute>({ view: 'auth' });
+  const [route, setRoute] = useState<ActiveRoute>(
+    initialSession.token && initialSession.student ? { view: 'dashboard' } : { view: 'auth' }
+  );
 
   // Admin auth modal state
   const [adminModalOpen, setAdminModalOpen] = useState(false);
@@ -39,6 +80,32 @@ export default function App() {
   const [adminConfirm, setAdminConfirm] = useState('');
   const [adminAuthError, setAdminAuthError] = useState('');
   const [adminAuthLoading, setAdminAuthLoading] = useState(false);
+
+  const clearLocalStudentSession = useCallback((noticeMessage = '') => {
+    try {
+      localStorage.removeItem(STUDENT_TOKEN_KEY);
+      localStorage.removeItem(STUDENT_PROFILE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    void signOut(auth).catch(() => {});
+    setStudentToken(null);
+    setStudent(null);
+    setSessionNotice(noticeMessage);
+    setRoute((prev) => (prev.view === 'admin' ? prev : { view: 'auth' }));
+  }, []);
+
+  const persistStudentSession = useCallback((token: string, profile: StudentProfile) => {
+    try {
+      localStorage.setItem(STUDENT_TOKEN_KEY, token);
+      localStorage.setItem(STUDENT_PROFILE_KEY, JSON.stringify(profile));
+    } catch {
+      // Ignore storage errors
+    }
+    setSessionNotice('');
+    setStudentToken(token);
+    setStudent(profile);
+  }, []);
 
   const loadPublicConfig = async () => {
     try {
@@ -58,6 +125,57 @@ export default function App() {
   useEffect(() => {
     void loadPublicConfig();
   }, []);
+
+  // Validate saved device session on startup & detect if another device logged in
+  useEffect(() => {
+    if (!initialSession.token) return;
+    let active = true;
+    apiRequest<{ student: StudentProfile }>('/api/auth/me', { token: initialSession.token })
+      .then((res) => {
+        if (!active) return;
+        setStudent(res.student);
+        try {
+          localStorage.setItem(STUDENT_PROFILE_KEY, JSON.stringify(res.student));
+        } catch {
+          // Ignore storage error
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        const status = (err as { status?: number }).status;
+        if (status === 401) {
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : 'You logged in on another device or signed out. Please Sign in with Google again.';
+          clearLocalStudentSession(msg);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [clearLocalStudentSession]);
+
+  // Listen for 401 invalidation during active usage (e.g. second device login)
+  useEffect(() => {
+    const onStudentUnauthorized = (evt: Event) => {
+      const custom = evt as CustomEvent<{ message?: string }>;
+      clearLocalStudentSession(
+        custom.detail?.message ||
+          'Your session was closed because your account logged in on another device. Please Sign in with Google again.'
+      );
+    };
+    const onAdminUnauthorized = () => {
+      setAdminToken(null);
+      setRoute((prev) => (prev.view === 'admin' ? { view: 'auth' } : prev));
+    };
+    window.addEventListener('ap:student-unauthorized', onStudentUnauthorized);
+    window.addEventListener('ap:admin-unauthorized', onAdminUnauthorized);
+    return () => {
+      window.removeEventListener('ap:student-unauthorized', onStudentUnauthorized);
+      window.removeEventListener('ap:admin-unauthorized', onAdminUnauthorized);
+    };
+  }, [clearLocalStudentSession]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -112,10 +230,16 @@ export default function App() {
     }
   };
 
-  const handleStudentLogout = () => {
-    setStudentToken(null);
-    setStudent(null);
-    setRoute({ view: 'auth' });
+  const handleStudentLogout = async () => {
+    const tok = studentToken;
+    clearLocalStudentSession('');
+    if (tok) {
+      try {
+        await apiRequest('/api/auth/logout', { method: 'POST', token: tok, timeoutMs: 5000 });
+      } catch {
+        // Already cleared locally
+      }
+    }
   };
 
   const handleAdminLogout = () => {
@@ -213,12 +337,12 @@ export default function App() {
               ) : student && studentToken ? (
                 <button
                   type="button"
-                  onClick={handleStudentLogout}
+                  onClick={() => void handleStudentLogout()}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 sm:px-4 sm:py-2 whitespace-nowrap shrink-0"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Sign Out</span>
-                  <span className="sm:hidden">Out</span>
+                  <span className="hidden sm:inline">Exit / Sign Out</span>
+                  <span className="sm:hidden">Exit</span>
                 </button>
               ) : (
                 <button
@@ -239,10 +363,10 @@ export default function App() {
         <AuthPortal
           branding={branding}
           classes={classes}
-          gateway={gateway}
+          sessionNotice={sessionNotice}
+          onClearNotice={() => setSessionNotice('')}
           onStudentSuccess={(tok, prof) => {
-            setStudentToken(tok);
-            setStudent(prof);
+            persistStudentSession(tok, prof);
             setRoute({ view: 'dashboard' });
           }}
           onOpenAdminModal={() => void openAdminAccess()}
@@ -256,7 +380,14 @@ export default function App() {
           student={student}
           onStartTest={(test) => setRoute({ view: 'exam', test })}
           onOpenReview={(attemptId) => setRoute({ view: 'review', attemptId })}
-          onUpdateStudent={setStudent}
+          onUpdateStudent={(updated) => {
+            setStudent(updated);
+            try {
+              localStorage.setItem(STUDENT_PROFILE_KEY, JSON.stringify(updated));
+            } catch {
+              // Ignore storage error
+            }
+          }}
         />
       )}
 
@@ -322,7 +453,7 @@ export default function App() {
         </nav>
       )}
 
-      {/* Admin Setup / Sign-In Modal */}
+      {/* Admin Setup / Sign-In Modal (Password Only for Admin) */}
       {adminModalOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-4 sm:items-center">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
@@ -345,7 +476,7 @@ export default function App() {
             <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               {adminSetupRequired
                 ? 'Set your private Admin password once to lock and claim the Mission Control console (or configure ADMIN_PASSCODE in Secrets).'
-                : 'Enter your Admin password to manage AI schedules, classes, tests, and student records.'}
+                : 'Enter your Admin password to manage auto schedules, classes, tests, and student records.'}
             </p>
 
             {adminAuthError && (
@@ -407,7 +538,7 @@ export default function App() {
       {/* Quiet Footer (Desktop/Laptop only so Mobile maintains pure native-app bottom bar) */}
       {!isInExamScreen && (
         <footer className="hidden border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500 md:block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-          {branding} · Autonomous Examination & Evaluation Platform
+          {branding} · Autonomous Examination &amp; Evaluation Platform
         </footer>
       )}
     </div>

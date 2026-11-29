@@ -72,6 +72,9 @@ export function initDatabase(): void {
       email_verified INTEGER NOT NULL DEFAULT 1,
       whatsapp_verified INTEGER NOT NULL DEFAULT 1,
       email_alerts INTEGER NOT NULL DEFAULT 1,
+      google_uid TEXT NOT NULL DEFAULT '',
+      active_session_id TEXT NOT NULL DEFAULT '',
+      active_device_id TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       last_login_at TEXT NOT NULL
     );
@@ -216,6 +219,9 @@ export function initDatabase(): void {
   ensureColumn('tests', 'never_expire', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('attempts', 'palette_meta', "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn('attempts', 'ai_analysis_json', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('students', 'google_uid', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('students', 'active_session_id', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('students', 'active_device_id', "TEXT NOT NULL DEFAULT ''");
 
   // Ensure existing tests remain open (never expire automatically)
   db.exec("UPDATE tests SET status = 'live', never_expire = 1, review_published = 1 WHERE status = 'expired'");
@@ -241,35 +247,70 @@ export function initDatabase(): void {
 
   const now = new Date().toISOString();
   const insertSetting = db.prepare('INSERT OR IGNORE INTO admin_settings (key, value) VALUES (?, ?)');
-  insertSetting.run('branding', 'ACADEMIC EXCELLENCE OLYMPIAD');
+  insertSetting.run('branding', 'AWESOME PRACTICE');
   insertSetting.run('automation_paused', '0');
   insertSetting.run('apps_script_webhook_url', '');
+  db.prepare("UPDATE admin_settings SET value = 'AWESOME PRACTICE' WHERE key = 'branding' AND value = 'ACADEMIC EXCELLENCE OLYMPIAD'").run();
 
-  const classCount = db.prepare('SELECT COUNT(*) as cnt FROM classes').get() as { cnt: number };
-  if (classCount.cnt === 0) {
-    const defaultClasses = [
-      { name: 'Class 7', code: 'CLS-7', description: 'Foundation Olympiad Track for Class 7', sort_order: 1 },
-      { name: 'Class 8', code: 'CLS-8', description: 'Foundation Olympiad Track for Class 8', sort_order: 2 },
-      { name: 'Class 9', code: 'CLS-9', description: 'Secondary Olympiad Track for Class 9', sort_order: 3 },
-      { name: 'Class 10', code: 'CLS-10', description: 'Board & NTSE Olympiad Track for Class 10', sort_order: 4 },
-      { name: 'Class 11', code: 'CLS-11', description: 'Senior Secondary Science & Math Track', sort_order: 5 },
-      { name: 'Class 12', code: 'CLS-12', description: 'Senior Secondary Board & Olympiad Track', sort_order: 6 },
-      { name: 'IIT-JEE', code: 'JEE', description: 'Engineering Entrance Mains & Advanced Practice', sort_order: 7 },
-      { name: 'NEET', code: 'NEET', description: 'Medical Entrance NCERT & PYQ Practice', sort_order: 8 },
-      { name: 'Graduation', code: 'GRAD', description: 'Undergraduate Competitive & Honours Track', sort_order: 9 },
-      { name: 'TGT Jharkhand Physics', code: 'TGT-JH-PHY', description: 'Jharkhand TGT Physics Competitive Exam Series', sort_order: 10 },
-    ];
-    const insertClass = db.prepare(
-      'INSERT INTO classes (name, code, description, is_active, sort_order, created_at) VALUES (?, ?, ?, 1, ?, ?)'
-    );
-    for (const c of defaultClasses) {
-      insertClass.run(c.name, c.code, c.description, c.sort_order, now);
+  const defaultClasses = [
+    { name: 'Class 7', code: 'CLS-7', description: 'Foundation Olympiad Track for Class 7', sort_order: 1 },
+    { name: 'Class 8', code: 'CLS-8', description: 'Foundation Olympiad Track for Class 8', sort_order: 2 },
+    { name: 'Class 9', code: 'CLS-9', description: 'Secondary Olympiad Track for Class 9', sort_order: 3 },
+    { name: 'Class 10', code: 'CLS-10', description: 'Board & NTSE Olympiad Track for Class 10', sort_order: 4 },
+    { name: 'Class 11', code: 'CLS-11', description: 'Senior Secondary Science & Math Track', sort_order: 5 },
+    { name: 'Class 12', code: 'CLS-12', description: 'Senior Secondary Board & Olympiad Track', sort_order: 6 },
+    { name: 'Graduate', code: 'GRAD', description: 'Undergraduate & Graduate Level Competitive Track', sort_order: 7 },
+    { name: 'Post Graduate', code: 'PG', description: 'Post Graduate & Masters Level Exam Track', sort_order: 8 },
+    { name: 'IIT-JEE', code: 'JEE', description: 'Engineering Entrance Mains & Advanced Practice', sort_order: 9 },
+    { name: 'NEET', code: 'NEET', description: 'Medical Entrance NCERT & PYQ Practice', sort_order: 10 },
+    { name: 'TGT', code: 'TGT', description: 'Trained Graduate Teacher Competitive Exam Track', sort_order: 11 },
+    { name: 'UPSC', code: 'UPSC', description: 'UPSC Civil Services & IAS Prelims/GS Track', sort_order: 12 },
+    { name: 'JPSC', code: 'JPSC', description: 'Jharkhand Public Service Commission Exam Track', sort_order: 13 },
+    { name: 'State PSC', code: 'STATE-PSC', description: 'State Public Service Commission Exam Track', sort_order: 14 },
+    { name: 'SSC', code: 'SSC', description: 'SSC CGL, CHSL, MTS & CPO Exam Track', sort_order: 15 },
+    { name: 'JSSC', code: 'JSSC', description: 'Jharkhand Staff Selection Commission Exam Track', sort_order: 16 },
+    { name: 'Bank', code: 'BANK', description: 'IBPS PO, Clerk, SBI & RBI Banking Exam Track', sort_order: 17 },
+    { name: 'Railway', code: 'RAILWAY', description: 'RRB NTPC, Group D, ALP & Technical Exam Track', sort_order: 18 },
+  ];
+
+  // Rename or merge legacy 'TGT Jharkhand Physics' into 'TGT' cleanly
+  const existingTgt = db.prepare("SELECT id FROM classes WHERE LOWER(name) = 'tgt'").get() as { id: number } | undefined;
+  const legacyTgt = db
+    .prepare("SELECT id FROM classes WHERE code = 'TGT-JH-PHY' OR LOWER(name) = 'tgt jharkhand physics'")
+    .get() as { id: number } | undefined;
+  if (legacyTgt) {
+    if (!existingTgt) {
+      db.prepare(
+        "UPDATE classes SET name = 'TGT', code = 'TGT', description = 'Trained Graduate Teacher Competitive Exam Track' WHERE id = ?"
+      ).run(legacyTgt.id);
+    } else if (legacyTgt.id !== existingTgt.id) {
+      db.prepare('UPDATE students SET class_id = ? WHERE class_id = ?').run(existingTgt.id, legacyTgt.id);
+      db.prepare('UPDATE schedules SET class_id = ? WHERE class_id = ?').run(existingTgt.id, legacyTgt.id);
+      db.prepare('UPDATE tests SET class_id = ? WHERE class_id = ?').run(existingTgt.id, legacyTgt.id);
+      db.prepare('DELETE FROM classes WHERE id = ?').run(legacyTgt.id);
+    }
+  }
+  const hasGraduate = db.prepare("SELECT id FROM classes WHERE LOWER(name) = 'graduate'").get();
+  if (!hasGraduate) {
+    db.prepare(
+      "UPDATE classes SET name = 'Graduate', description = 'Undergraduate & Graduate Level Competitive Track' WHERE code = 'GRAD' AND LOWER(name) = 'graduation'"
+    ).run();
+  }
+
+  const insertMissingClass = db.prepare(
+    'INSERT INTO classes (name, code, description, is_active, sort_order, created_at) VALUES (?, ?, ?, 1, ?, ?)'
+  );
+  const findExistingClass = db.prepare('SELECT id FROM classes WHERE LOWER(name) = LOWER(?) OR UPPER(code) = UPPER(?)');
+  for (const c of defaultClasses) {
+    const exists = findExistingClass.get(c.name, c.code);
+    if (!exists) {
+      insertMissingClass.run(c.name, c.code, c.description, c.sort_order, now);
     }
   }
 
   const testCount = db.prepare('SELECT COUNT(*) as cnt FROM tests').get() as { cnt: number };
   if (testCount.cnt === 0) {
-    const tgtClass = db.prepare("SELECT id FROM classes WHERE code = 'TGT-JH-PHY'").get() as { id: number } | undefined;
+    const tgtClass = db.prepare("SELECT id FROM classes WHERE code = 'TGT' OR LOWER(name) = 'tgt'").get() as { id: number } | undefined;
     const cls10 = db.prepare("SELECT id FROM classes WHERE code = 'CLS-10'").get() as { id: number } | undefined;
 
     if (tgtClass) {
@@ -293,12 +334,12 @@ export function initDatabase(): void {
           start_time, expire_time, frequency_per_day, interval_mins, timezone, is_active, next_run_at, created_at
         ) VALUES (?, ?, ?, ?, ?, 1, 1, ?, 'PYQ', 10, 4, 1, 20, '09:00', '00:00', 8, 120, 'Asia/Kolkata', 1, ?, ?)
       `).run(
-        'TGT Jharkhand Physics Daily Series',
+        'TGT Daily Practice Series',
         tgtClass.id,
         'Physics',
         starterTopics.map((t, i) => `${i + 1}. ${t}`).join('\n'),
         JSON.stringify(starterTopics),
-        'Match JSSC CGTTCE / TGT Physics PYQ rigor: conceptual clarity, dimensional analysis, numerical problem solving, and NCERT/Grad-level assertions.',
+        'Match TGT Physics PYQ rigor: conceptual clarity, dimensional analysis, numerical problem solving, and NCERT/Grad-level assertions.',
         nextRun,
         now
       );

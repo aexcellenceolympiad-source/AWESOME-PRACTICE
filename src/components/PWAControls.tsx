@@ -96,7 +96,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
               <div className="flex items-center gap-2">
                 <Smartphone className="h-5 w-5 text-blue-700 dark:text-blue-400" />
                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                  {isIOS ? 'Install on iPhone / iPad' : 'Install AEO Mobile & Desktop App'}
+                  {isIOS ? 'Install on iPhone / iPad' : 'Install Awesome Practice App'}
                 </h3>
               </div>
               <button
@@ -117,7 +117,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
                   Scroll down and tap <strong className="text-slate-900 dark:text-white">Add to Home Screen</strong>.
                 </li>
                 <li>
-                  Tap <strong className="text-slate-900 dark:text-white">Add</strong> — AEO launches full-screen like a native app.
+                  Tap <strong className="text-slate-900 dark:text-white">Add</strong> — Awesome Practice launches full-screen like a native app.
                 </li>
               </ol>
             ) : (

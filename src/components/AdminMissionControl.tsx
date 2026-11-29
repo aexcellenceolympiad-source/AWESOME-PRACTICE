@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
-  Bot,
   CalendarClock,
   CheckCircle2,
   Copy,
@@ -19,6 +18,7 @@ import {
   RotateCcw,
   Search,
   Settings2,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -100,6 +100,82 @@ function countParsedTopics(raw: string): number {
   return lines.length;
 }
 
+const SUBJECT_PRESETS = [
+  'Physics',
+  'Chemistry',
+  'Mathematics',
+  'Biology',
+  'General Studies (GS)',
+  'History',
+  'Geography',
+  'Indian Polity & Constitution',
+  'Economics',
+  'General Science',
+  'Reasoning & Mental Ability',
+  'Quantitative Aptitude',
+  'English Language',
+  'Hindi Language',
+  'Computer Knowledge',
+  'Current Affairs',
+  'Jharkhand GK',
+  'State GK',
+  'Teaching Aptitude & Pedagogy',
+  'Commerce & Accountancy',
+];
+
+function SubjectSelector({
+  value,
+  onChange,
+  className = '',
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  className?: string;
+}) {
+  const [customMode, setCustomMode] = useState(false);
+  const isPreset = SUBJECT_PRESETS.includes(value);
+  const showCustomInput = customMode || (value.trim() !== '' && !isPreset);
+  const selectVal = showCustomInput ? '__custom__' : value;
+
+  return (
+    <div className="space-y-1.5">
+      <select
+        required={!showCustomInput}
+        value={selectVal}
+        onChange={(e) => {
+          const picked = e.target.value;
+          if (picked === '__custom__') {
+            setCustomMode(true);
+            if (isPreset) onChange('');
+          } else {
+            setCustomMode(false);
+            onChange(picked);
+          }
+        }}
+        className={`w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950 ${className}`}
+      >
+        <option value="">Select Subject Name</option>
+        {SUBJECT_PRESETS.map((sub) => (
+          <option key={sub} value={sub}>
+            {sub}
+          </option>
+        ))}
+        <option value="__custom__">+ Type Custom Subject Name</option>
+      </select>
+      {showCustomInput && (
+        <input
+          type="text"
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Type custom Subject Name (e.g. Sanskrit, Statistics)"
+          className="w-full rounded-lg border border-blue-400 bg-white px-3 py-2 text-base sm:text-sm dark:border-blue-700 dark:bg-slate-950"
+        />
+      )}
+    </div>
+  );
+}
+
 export default function AdminMissionControl({
   token,
   onRefreshPublicConfig,
@@ -117,7 +193,7 @@ export default function AdminMissionControl({
     totalAttempts: 0,
   });
   const [settings, setSettings] = useState({
-    branding: 'ACADEMIC EXCELLENCE OLYMPIAD',
+    branding: 'AWESOME PRACTICE',
     automationPaused: false,
     appsScriptWebhookUrl: '',
   });
@@ -363,7 +439,7 @@ export default function AdminMissionControl({
       onRefreshPublicConfig();
       showNotice(
         'success',
-        `Autonomous AI Schedule armed with ${res.topicCount} topic(s) (${formatIntervalLabel(intervalNum)}, ${res.dailySlotsCount ?? 1} slot(s)/day). Next test auto-generates on schedule or via "Run AI Now".`
+        `Auto Schedule armed with ${res.topicCount} topic(s) (${formatIntervalLabel(intervalNum)}, ${res.dailySlotsCount ?? 1} slot(s)/day). Next test auto-generates on schedule or via "Generate Now".`
       );
       void loadAll();
     } catch (err) {
@@ -388,7 +464,7 @@ export default function AdminMissionControl({
       );
       void loadAll();
     } catch (err) {
-      showNotice('error', err instanceof Error ? err.message : 'AI generation failed.');
+      showNotice('error', err instanceof Error ? err.message : 'Paper generation failed.');
     } finally {
       setRunningScheduleId(null);
     }
@@ -452,7 +528,7 @@ export default function AdminMissionControl({
       );
       void loadAll();
     } catch (err) {
-      showNotice('error', err instanceof Error ? err.message : 'AI generation error.');
+      showNotice('error', err instanceof Error ? err.message : 'Paper generation error.');
     } finally {
       setAiRunning(false);
     }
@@ -537,7 +613,7 @@ export default function AdminMissionControl({
   const schedIntervalNum = Math.max(15, Math.min(1440, Math.round(Number(schedForm.intervalMins) || 120)));
   const previewDailySlots = computePreviewSlots(schedForm.startTime, schedForm.expireTime, schedIntervalNum);
 
-  const appsScriptSnippet = `// Google Apps Script Bridge (Code.gs) for AEO Gmail OTP & Results
+  const appsScriptSnippet = `// Google Apps Script Bridge (Code.gs) for Awesome Practice Gmail Alerts & Results
 // Deploy as Web App: Execute as = "Me", Who has access = "Anyone"
 function doPost(e) {
   try {
@@ -573,8 +649,8 @@ function triggerAeoScheduler() {
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'overview', label: 'Overview & Logs', mobileLabel: 'Home', icon: Activity },
-    { id: 'schedules', label: 'AI Schedules', mobileLabel: 'AI Auto', icon: CalendarClock },
-    { id: 'tests', label: 'Tests & AI', mobileLabel: 'Tests', icon: Bot },
+    { id: 'schedules', label: 'Auto Schedules', mobileLabel: 'Auto', icon: CalendarClock },
+    { id: 'tests', label: 'Tests & Papers', mobileLabel: 'Tests', icon: FileText },
     { id: 'classes', label: 'Classes & Exams', mobileLabel: 'Classes', icon: Layers },
     { id: 'students', label: 'Student Database', mobileLabel: 'Students', icon: Database },
     { id: 'integrations', label: 'Setup & Script', mobileLabel: 'Setup', icon: Settings2 },
@@ -647,7 +723,7 @@ function triggerAeoScheduler() {
           }`}
         >
           {settings.automationPaused ? <PlayCircle className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
-          {settings.automationPaused ? 'Paused' : 'AI Active'}
+          {settings.automationPaused ? 'Paused' : 'Auto Active'}
         </button>
       </div>
 
@@ -681,7 +757,7 @@ function triggerAeoScheduler() {
                     { label: 'Students', value: metrics.totalStudents },
                     { label: 'Open Tests', value: metrics.liveTests },
                     { label: 'Total Tests', value: metrics.totalTests },
-                    { label: 'AI Schedules', value: metrics.activeSchedules },
+                    { label: 'Auto Schedules', value: metrics.activeSchedules },
                     { label: 'Submissions', value: metrics.totalAttempts },
                   ].map((kpi) => (
                     <div
@@ -699,14 +775,14 @@ function triggerAeoScheduler() {
                 <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-xs dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-slate-600 dark:text-slate-300">
                     <span>
-                      Gemini AI:{' '}
+                      Question Engine:{' '}
                       <strong className={geminiConfigured ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}>
-                        {geminiConfigured ? 'Connected' : 'Missing GEMINI_API_KEY'}
+                        {geminiConfigured ? 'Connected' : 'Not Configured'}
                       </strong>
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
-                      Email Alerts &amp; OTP: <strong className="uppercase">{gateway.emailMode}</strong>
+                      Email Alerts: <strong className="uppercase">{gateway.emailMode}</strong>
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>
@@ -799,7 +875,7 @@ function triggerAeoScheduler() {
                   className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
                 >
                   <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                    Create Topic-Wise Autonomous AI Schedule
+                    Create Topic-Wise Auto Test Schedule
                   </h2>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     Paste numbered topics (1 to 100+). Choose how many topics per test (1, 2, 3, ..., 100) and difficulty (LOW, MEDIUM, HIGH, PYQ). Every test stays open until you delete it, and announces the next upcoming topic automatically.
@@ -851,13 +927,9 @@ function triggerAeoScheduler() {
                       <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Subject Name
                       </label>
-                      <input
-                        type="text"
-                        required
+                      <SubjectSelector
                         value={schedForm.subject}
-                        onChange={(e) => setSchedForm({ ...schedForm, subject: e.target.value })}
-                        placeholder="e.g. Physics"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        onChange={(val) => setSchedForm({ ...schedForm, subject: val })}
                       />
                     </div>
                   </div>
@@ -890,7 +962,7 @@ function triggerAeoScheduler() {
                         rows={6}
                         value={schedForm.pyqReference}
                         onChange={(e) => setSchedForm({ ...schedForm, pyqReference: e.target.value })}
-                        placeholder="Paste 2-3 reference PYQs or exam notes so AI matches exact exam pattern..."
+                        placeholder="Paste 2-3 reference PYQs or exam notes to match the exact exam pattern..."
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
                       />
                     </div>
@@ -1187,7 +1259,7 @@ function triggerAeoScheduler() {
                               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
                             >
                               <Play className="h-3.5 w-3.5" />
-                              {runningScheduleId === sc.id ? 'Generating...' : 'Run AI Now'}
+                              {runningScheduleId === sc.id ? 'Generating...' : 'Generate Now'}
                             </button>
 
                             <button
@@ -1237,7 +1309,7 @@ function triggerAeoScheduler() {
                   <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-slate-800 no-scrollbar">
                     {[
                       { id: 'list' as const, label: 'All Published Tests' },
-                      { id: 'ai_once' as const, label: 'Generate AI Test Now' },
+                      { id: 'ai_once' as const, label: 'Generate Test Now' },
                       { id: 'json' as const, label: 'Manual JSON Import' },
                     ].map((sub) => (
                       <button
@@ -1385,7 +1457,7 @@ function triggerAeoScheduler() {
                     className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
                   >
                     <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                      Immediate AI Bilingual Paper Generator
+                      Immediate Bilingual Paper Generator
                     </h3>
                     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                       <input
@@ -1414,13 +1486,9 @@ function triggerAeoScheduler() {
                         onChange={(e) => setOneOffForm({ ...oneOffForm, customClassName: e.target.value })}
                         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
                       />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Subject Name"
+                      <SubjectSelector
                         value={oneOffForm.subject}
-                        onChange={(e) => setOneOffForm({ ...oneOffForm, subject: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        onChange={(val) => setOneOffForm({ ...oneOffForm, subject: val })}
                       />
                     </div>
                     <textarea
@@ -1500,8 +1568,8 @@ function triggerAeoScheduler() {
                       disabled={aiRunning}
                       className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 sm:w-auto"
                     >
-                      <Bot className="h-4 w-4" />
-                      {aiRunning ? 'Generating Bilingual Paper via Gemini...' : 'Generate & Publish Live Now'}
+                      <Sparkles className="h-4 w-4" />
+                      {aiRunning ? 'Generating Bilingual Paper...' : 'Generate & Publish Live Now'}
                     </button>
                   </form>
                 )}
@@ -1541,13 +1609,9 @@ function triggerAeoScheduler() {
                         onChange={(e) => setJsonForm({ ...jsonForm, customClassName: e.target.value })}
                         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
                       />
-                      <input
-                        type="text"
-                        required
-                        placeholder="Subject Name"
+                      <SubjectSelector
                         value={jsonForm.subject}
-                        onChange={(e) => setJsonForm({ ...jsonForm, subject: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        onChange={(val) => setJsonForm({ ...jsonForm, subject: val })}
                       />
                     </div>
                     <textarea

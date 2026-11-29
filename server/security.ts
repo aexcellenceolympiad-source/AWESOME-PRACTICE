@@ -1,15 +1,58 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Request, Response, NextFunction } from 'express';
-import { getSetting, setSetting } from './db.ts';
+import { db, getSetting, setSetting } from './db.ts';
 
-const RUNTIME_SESSION_SECRET = process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length > 0
-  ? process.env.SESSION_SECRET.trim()
-  : crypto.randomBytes(32).toString('hex');
+let cachedSessionSecret: string | null = null;
+
+function getSessionSecret(): string {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length > 0) {
+    return envSecret;
+  }
+  if (cachedSessionSecret) {
+    return cachedSessionSecret;
+  }
+  const stored = getSetting('runtime_session_secret', '');
+  if (stored && stored.length >= 32) {
+    cachedSessionSecret = stored;
+    return stored;
+  }
+  const generated = crypto.randomBytes(32).toString('hex');
+  setSetting('runtime_session_secret', generated);
+  cachedSessionSecret = generated;
+  return generated;
+}
+
+function getFirebaseProjectId(): string {
+  const fromEnv = process.env.FIREBASE_PROJECT_ID?.trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
+      if (parsed.projectId) return parsed.projectId;
+    }
+  } catch {
+    // Ignore parse failures and fall back
+  }
+  return '';
+}
 
 export interface SessionPayload {
   role: 'student' | 'admin';
   sub: string;
   studentId?: number;
+  sid?: string;
+  exp: number;
+}
+
+export interface GoogleRegistrationPayload {
+  purpose: 'google_signup';
+  email: string;
+  name: string;
+  googleUid: string;
   exp: number;
 }
 
@@ -34,24 +77,13 @@ export function verifyHashedSecret(raw: string, stored: string): boolean {
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
-export function hashOtp(otp: string, challengeId: string): string {
-  return crypto.createHmac('sha256', RUNTIME_SESSION_SECRET).update(`${challengeId}:${otp}`).digest('hex');
-}
-
-export function verifyOtpHash(otp: string, challengeId: string, expectedHex: string): boolean {
-  const actual = Buffer.from(hashOtp(otp, challengeId), 'hex');
-  const expected = Buffer.from(expectedHex, 'hex');
-  if (actual.length !== expected.length) return false;
-  return crypto.timingSafeEqual(actual, expected);
-}
-
 export function signToken(payload: Omit<SessionPayload, 'exp'>, ttlSeconds = 60 * 60 * 24 * 7): string {
   const fullPayload: SessionPayload = {
     ...payload,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', RUNTIME_SESSION_SECRET).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
@@ -60,7 +92,7 @@ export function verifyToken(token: string): SessionPayload | null {
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   if (!encoded || !sig) return null;
-  const expectedSig = crypto.createHmac('sha256', RUNTIME_SESSION_SECRET).update(encoded).digest('base64url');
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(encoded).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
@@ -77,6 +109,157 @@ export function verifyToken(token: string): SessionPayload | null {
   }
 }
 
+export function signGoogleRegistrationToken(
+  payload: Omit<GoogleRegistrationPayload, 'purpose' | 'exp'>,
+  ttlSeconds = 60 * 20
+): string {
+  const fullPayload: GoogleRegistrationPayload = {
+    ...payload,
+    purpose: 'google_signup',
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+  };
+  const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyGoogleRegistrationToken(token: string): GoogleRegistrationPayload | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(encoded).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as GoogleRegistrationPayload;
+    if (parsed.purpose !== 'google_signup' || !parsed.email || !parsed.googleUid) {
+      return null;
+    }
+    if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+async function fetchGoogleFirebaseCerts(forceRefresh = false): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (!forceRefresh && cachedGoogleCerts && now < cachedGoogleCerts.expiresAt) {
+    return cachedGoogleCerts.certs;
+  }
+  const resp = await fetch('https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com');
+  if (!resp.ok) {
+    throw new Error(`Unable to fetch Google Auth certificates (HTTP ${resp.status}).`);
+  }
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+  const certs = (await resp.json()) as Record<string, string>;
+  cachedGoogleCerts = {
+    certs,
+    expiresAt: now + Math.max(60, maxAgeSec) * 1000,
+  };
+  return certs;
+}
+
+export async function verifyFirebaseIdToken(idToken: string): Promise<{
+  uid: string;
+  email: string;
+  name: string;
+}> {
+  const projectId = getFirebaseProjectId();
+  if (!projectId) {
+    throw new Error('Google Sign-In project ID is not configured on the server.');
+  }
+
+  const segments = idToken.split('.');
+  if (segments.length !== 3) {
+    throw new Error('Invalid Google ID token format.');
+  }
+  const [encodedHeader, encodedPayload, encodedSig] = segments;
+  if (!encodedHeader || !encodedPayload || !encodedSig) {
+    throw new Error('Incomplete Google ID token.');
+  }
+
+  let header: { alg?: string; kid?: string };
+  let payload: {
+    aud?: string;
+    iss?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    auth_time?: number;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+  };
+  try {
+    header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8'));
+    payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  } catch {
+    throw new Error('Malformed Google ID token.');
+  }
+
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported Google token signing algorithm.');
+  }
+
+  let certs = await fetchGoogleFirebaseCerts(false);
+  let certPem = certs[header.kid];
+  if (!certPem) {
+    certs = await fetchGoogleFirebaseCerts(true);
+    certPem = certs[header.kid];
+  }
+  if (!certPem) {
+    throw new Error('Google token signing key not recognized.');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${encodedHeader}.${encodedPayload}`);
+  verifier.end();
+  const signatureValid = verifier.verify(certPem, Buffer.from(encodedSig, 'base64url'));
+  if (!signatureValid) {
+    throw new Error('Google ID token signature verification failed.');
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId) {
+    throw new Error('Google token audience does not match this portal.');
+  }
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
+    throw new Error('Google token issuer mismatch.');
+  }
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0 || payload.sub.length > 128) {
+    throw new Error('Google token subject is invalid.');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('Google sign-in token expired. Please try again.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+    throw new Error('Google sign-in token issue time is invalid.');
+  }
+  if (typeof payload.auth_time !== 'number' || payload.auth_time > nowSec + 300) {
+    throw new Error('Google sign-in auth time is invalid.');
+  }
+  if (typeof payload.email !== 'string' || !payload.email.includes('@') || payload.email_verified !== true) {
+    throw new Error('A verified Google email account is required.');
+  }
+
+  return {
+    uid: payload.sub,
+    email: payload.email.trim().toLowerCase(),
+    name: typeof payload.name === 'string' ? payload.name.trim() : '',
+  };
+}
+
 export function extractBearer(req: Request): string | null {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
@@ -86,14 +269,32 @@ export function extractBearer(req: Request): string | null {
 export function requireStudent(req: AuthedRequest, res: Response, next: NextFunction): void {
   const token = extractBearer(req);
   if (!token) {
-    res.status(401).json({ error: 'Authentication required. Please sign in.' });
+    res.status(401).json({ error: 'Authentication required. Please sign in with Google.' });
     return;
   }
   const payload = verifyToken(token);
   if (!payload || payload.role !== 'student' || !payload.studentId) {
-    res.status(401).json({ error: 'Invalid or expired student session.' });
+    res.status(401).json({ error: 'Invalid or expired student session. Please sign in with Google.' });
     return;
   }
+
+  const studentRow = db
+    .prepare('SELECT id, active_session_id FROM students WHERE id = ?')
+    .get(payload.studentId) as { id: number; active_session_id: string } | undefined;
+
+  if (!studentRow) {
+    res.status(401).json({ error: 'Student account not found. Please sign in with Google again.', code: 'STUDENT_NOT_FOUND' });
+    return;
+  }
+
+  if (!studentRow.active_session_id || !payload.sid || studentRow.active_session_id !== payload.sid) {
+    res.status(401).json({
+      error: 'Session closed because you signed out or logged in from another device. Please Sign in with Google again.',
+      code: 'SESSION_REPLACED',
+    });
+    return;
+  }
+
   req.auth = payload;
   next();
 }

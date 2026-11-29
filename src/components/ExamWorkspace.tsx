@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Bookmark,
   BookOpenCheck,
-  Bot,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -497,7 +496,7 @@ export default function ExamWorkspace({
       );
       setAiAnalysis(res.analysis);
     } catch (err) {
-      setAiAnalysisError(err instanceof Error ? err.message : 'Unable to generate AI analysis right now.');
+      setAiAnalysisError(err instanceof Error ? err.message : 'Unable to generate performance analysis right now.');
     } finally {
       setAiAnalysisLoading(false);
     }
@@ -528,7 +527,7 @@ export default function ExamWorkspace({
     } catch (err) {
       setDoubtErrors((prev) => ({
         ...prev,
-        [questionId]: err instanceof Error ? err.message : 'AI Tutor could not answer right now.',
+        [questionId]: err instanceof Error ? err.message : 'Doubt Solver could not answer right now.',
       }));
     } finally {
       setDoubtLoadingQId(null);
@@ -659,14 +658,14 @@ export default function ExamWorkspace({
                 <li>The countdown timer runs continuously on the server; auto-submission occurs when time reaches 00:00.</li>
                 <li>Use Save & Next, Save & Mark for Review, Clear, and Topic tabs just like NTA JEE Main CBT.</li>
                 <li>Do not switch browser tabs or minimize the exam screen (2 proctoring warnings trigger auto-submission).</li>
-                <li>After submitting, unlock Rank, NTA Percentile, Topic-wise Breakdown, AI Exam Coach & Step-by-Step AI Doubt Tutor.</li>
+                <li>After submitting, unlock Rank, NTA Percentile, Topic-wise Breakdown, Performance Coach &amp; Step-by-Step Doubt Tutor.</li>
               </>
             ) : (
               <>
                 <li>टाइमर सर्वर पर लगातार चलता है; समय 00:00 होते ही टेस्ट अपने आप सबमिट हो जाएगा।</li>
-                <li>Save & Next, Save & Mark for Review, Clear और Topic टैब का उपयोग JEE Main CBT की तरह करें।</li>
+                <li>Save &amp; Next, Save &amp; Mark for Review, Clear और Topic टैब का उपयोग JEE Main CBT की तरह करें।</li>
                 <li>परीक्षा के दौरान टैब न बदलें (2 चेतावनियों पर टेस्ट स्वतः सबमिट हो जाएगा)।</li>
-                <li>सबमिट के बाद तुरंत Rank, Percentile, Topic-wise Analysis, AI Exam Coach और AI Doubt Tutor मिलेगा।</li>
+                <li>सबमिट के बाद तुरंत Rank, Percentile, Topic-wise Analysis, Performance Coach और Step-by-Step Doubt Tutor मिलेगा।</li>
               </>
             )}
           </ol>
@@ -1300,7 +1299,7 @@ export default function ExamWorkspace({
                 {testInfo.nextTopicInfo}
               </p>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                Prepare this topic for your upcoming scheduled test. Open Detailed Solutions below to unlock AI Exam Coach & AI Doubt Tutor.
+                Prepare this topic for your upcoming scheduled test. Open Detailed Solutions below to unlock Performance Coach &amp; Step-by-Step Doubt Tutor.
               </p>
             </div>
           )}
@@ -1312,7 +1311,7 @@ export default function ExamWorkspace({
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-800"
             >
               <Sparkles className="h-4 w-4" />
-              Open Solutions + AI Exam Coach
+              Open Solutions + Performance Coach
             </button>
             <button
               type="button"
@@ -1416,7 +1415,7 @@ export default function ExamWorkspace({
 
         {loading && (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-            Loading verified answer key, topic matrix & AI analytics...
+            Loading verified answer key, topic matrix &amp; performance analytics...
           </div>
         )}
 
@@ -1487,10 +1486,10 @@ export default function ExamWorkspace({
             <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <Bot className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+                  <Sparkles className="h-5 w-5 text-blue-700 dark:text-blue-400" />
                   <div>
                     <h2 className="font-display text-base font-bold text-slate-900 dark:text-white sm:text-lg">
-                      AI Exam Coach & Weakness Diagnosis
+                      Smart Exam Coach &amp; Weakness Diagnosis
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       Personalized feedback on your accuracy, negative-marking traps, and next-test revision plan.
@@ -1513,8 +1512,8 @@ export default function ExamWorkspace({
                   {aiAnalysisLoading
                     ? 'Analyzing Attempt...'
                     : aiAnalysis
-                    ? `Refresh AI Report (${lang === 'hi' ? 'हिंदी' : 'EN'})`
-                    : `Analyze Attempt with AI (${lang === 'hi' ? 'हिंदी' : 'EN'})`}
+                    ? `Refresh Report (${lang === 'hi' ? 'हिंदी' : 'EN'})`
+                    : `Analyze Attempt (${lang === 'hi' ? 'हिंदी' : 'EN'})`}
                 </button>
               </div>
 
@@ -1612,7 +1611,7 @@ export default function ExamWorkspace({
             {/* Question Filter Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Question-by-Question Solutions & AI Doubt Tutor
+                Question-by-Question Solutions &amp; Step-by-Step Tutor
               </h2>
               <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
                 {[
@@ -1720,8 +1719,8 @@ export default function ExamWorkspace({
                       onClick={() => setOpenDoubtQId(doubtOpen ? null : q.id)}
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:underline dark:text-blue-400"
                     >
-                      <Bot className="h-3.5 w-3.5" />
-                      {doubtOpen ? 'Hide AI Doubt Tutor' : 'Ask AI Doubt Tutor / JEE Shortcut'}
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {doubtOpen ? 'Hide Step-by-Step Tutor' : 'Ask Step-by-Step Tutor / Shortcut'}
                     </button>
 
                     {doubtOpen && (
@@ -1771,7 +1770,7 @@ export default function ExamWorkspace({
                             className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
                           >
                             <Send className="h-3.5 w-3.5" />
-                            {doubtLoading ? 'Thinking...' : 'Ask AI'}
+                            {doubtLoading ? 'Thinking...' : 'Ask Tutor'}
                           </button>
                         </div>
 

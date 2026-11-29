@@ -29,7 +29,7 @@ export interface GeneratePaperInput {
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured in server secrets.');
+    throw new Error('Question engine is not configured on the server.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -175,7 +175,7 @@ CRITICAL QUALITY RULES:
   const rawText = (response.text ?? '[]').trim();
   const parsed = JSON.parse(rawText) as unknown;
   if (!Array.isArray(parsed)) {
-    throw new Error('AI returned non-array JSON payload.');
+    throw new Error('Question generator returned an invalid JSON payload.');
   }
 
   const valid: GeneratedQuestion[] = [];
@@ -283,7 +283,7 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
   }
 
   if (collected.length === 0) {
-    throw new Error('AI failed to produce valid unique questions matching the schema.');
+    throw new Error('Question engine could not produce valid unique questions matching the schema.');
   }
 
   return collected;

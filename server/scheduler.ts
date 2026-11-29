@@ -542,7 +542,7 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
   });
 
   logAutomation(
-    `AI Schedule Executed (${triggeredBy})`,
+    `Auto Schedule Executed (${triggeredBy})`,
     'success',
     `Generated "${testTitle}" (${generatedQuestions.length} MCQs, Topic: ${coveredTopicsLabel}) | Next: ${nextTopicLabel} | Notified ${notifiedCount} student(s).`,
     schedule.id,
@@ -621,7 +621,7 @@ export async function runSchedulerTick(): Promise<{
           const msg = err instanceof Error ? err.message : 'Unknown generation error';
           const retryAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
           db.prepare('UPDATE schedules SET last_error = ?, next_run_at = ? WHERE id = ?').run(msg, retryAt, sc.id);
-          logAutomation('AI Schedule Failed', 'error', `${sc.title}: ${msg}`, sc.id, null);
+          logAutomation('Auto Schedule Failed', 'error', `${sc.title}: ${msg}`, sc.id, null);
         }
       }
     }
