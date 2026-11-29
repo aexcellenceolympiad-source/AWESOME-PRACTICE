@@ -1,19 +1,5 @@
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error('Performance analytics engine is not configured on the server.');
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
+import { ThinkingLevel, Type } from '@google/genai';
+import { generateContentWithFallback } from './aiClient.ts';
 
 export interface TopicStat {
   topic: string;
@@ -53,14 +39,13 @@ export async function generateAttemptAiAnalysis(params: {
   wrongSamples: Array<{ topic: string; question: string; chosen: string; correct: string }>;
   lang: 'en' | 'hi';
 }): Promise<AiAnalysisReport> {
-  const ai = getAiClient();
   const marksLostToNegative = Number((params.wrongCount * params.negMarksPerQ).toFixed(2));
   const langInstruction =
     params.lang === 'hi'
       ? 'Write ALL output fields in natural, clear Devanagari Hindi (with standard English technical/math terms where helpful).'
       : 'Write ALL output fields in clear, concise academic English.';
 
-  const prompt = `Analyze this student's competitive exam attempt like an experienced JEE Main / Olympiad academic mentor.
+  const prompt = `Analyze this student's competitive exam attempt like an experienced academic mentor.
 ${langInstruction}
 
 STUDENT: ${params.studentName} (${params.className})
@@ -87,12 +72,11 @@ ${
     : 'No wrong answers recorded.'
 }`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+  const response = await generateContentWithFallback(() => ({
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a precision JEE Main / Competitive Exam AI Coach. Give specific, data-backed coaching based strictly on the provided topic metrics and mistake patterns. Avoid generic fluff.',
+        'You are a precision Competitive Exam Coach. Give specific, data-backed coaching based strictly on the provided topic metrics and mistake patterns. Avoid generic fluff.',
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
       responseMimeType: 'application/json',
       responseSchema: {
@@ -125,7 +109,7 @@ ${
         required: ['verdict', 'strategyInsight', 'strongTopics', 'weakTopics', 'actionPlan'],
       },
     },
-  });
+  }));
 
   const parsed = JSON.parse((response.text ?? '{}').trim()) as {
     verdict?: string;
@@ -157,7 +141,6 @@ export async function solveQuestionDoubt(params: {
   doubtPrompt: string;
   lang: 'en' | 'hi';
 }): Promise<string> {
-  const ai = getAiClient();
   const langRule =
     params.lang === 'hi'
       ? 'Respond in clear Devanagari Hindi (you may keep standard math/physics symbols in English). Keep formatting clean with short numbered steps.'
@@ -185,18 +168,17 @@ STUDENT DOUBT: "${params.doubtPrompt}"
 
 Provide:
 1. Direct answer to the student's doubt (including why their selected option is wrong if they got it wrong).
-2. Clean step-by-step JEE-level derivation/logic.
+2. Clean step-by-step derivation/logic.
 3. A quick exam shortcut or key formula/trap to remember.`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+  const response = await generateContentWithFallback(() => ({
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a top JEE Main / Olympiad subject tutor. Explain concepts clearly, concisely, and accurately without using markdown code blocks or clutter.',
+        'You are a top Competitive Exam subject tutor. Explain concepts clearly, concisely, and accurately without using markdown code blocks or clutter.',
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     },
-  });
+  }));
 
   const reply = (response.text ?? '').trim();
   if (!reply) {

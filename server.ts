@@ -25,6 +25,7 @@ import {
 } from './server/comms.ts';
 import { generateTestWithGemini, persistGeneratedTest, type GeneratedQuestion } from './server/aiGenerator.ts';
 import { generateAttemptAiAnalysis, solveQuestionDoubt, type AiAnalysisReport, type TopicStat } from './server/aiMentor.ts';
+import { EngineError, hasConfiguredEngineKey, isQuotaExceededError, sanitizeEngineError } from './server/aiClient.ts';
 import {
   computeNextRunIso,
   dispatchPendingResultEmailsForTest,
@@ -1013,7 +1014,8 @@ app.post('/api/student/attempts/:attemptId/ai-analysis', requireStudent, async (
     db.prepare('UPDATE attempts SET ai_analysis_json = ? WHERE id = ?').run(JSON.stringify(analysis), attemptId);
     res.json({ analysis });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Performance analysis failed.' });
+    const status = err instanceof EngineError ? err.statusCode : isQuotaExceededError(err) ? 429 : 500;
+    res.status(status).json({ error: sanitizeEngineError(err) });
   }
 });
 
@@ -1081,7 +1083,8 @@ app.post('/api/student/attempts/:attemptId/ai-doubt', requireStudent, async (req
 
     res.json({ answer });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Doubt Solver failed to respond.' });
+    const status = err instanceof EngineError ? err.statusCode : isQuotaExceededError(err) ? 429 : 500;
+    res.status(status).json({ error: sanitizeEngineError(err) });
   }
 });
 
@@ -1134,7 +1137,7 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
       appsScriptWebhookUrl: getSetting('apps_script_webhook_url', ''),
     },
     gateway: getGatewayStatus(),
-    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    geminiConfigured: hasConfiguredEngineKey(),
     logs,
     notifications,
   });
@@ -1405,9 +1408,10 @@ app.post('/api/admin/schedules/:id/run-now', requireAdmin, async (req, res) => {
     const out = await executeScheduleNow(id, 'manual');
     res.json({ ok: true, ...out });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Question generation failed.';
+    const msg = sanitizeEngineError(err);
+    const status = err instanceof EngineError ? err.statusCode : isQuotaExceededError(err) ? 429 : 500;
     logAutomation('Manual Schedule Run Failed', 'error', msg, Number(req.params.id), null);
-    res.status(500).json({ error: msg });
+    res.status(status).json({ error: msg });
   }
 });
 
@@ -1504,7 +1508,8 @@ app.post('/api/admin/tests/generate-ai', requireAdmin, async (req, res) => {
 
     res.json({ ok: true, testId, questionCount: questions.length, notifiedCount, coveredTopics: coveredTopicsLabel });
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Question generation failed.' });
+    const status = err instanceof EngineError ? err.statusCode : isQuotaExceededError(err) ? 429 : 500;
+    res.status(status).json({ error: sanitizeEngineError(err) });
   }
 });
 

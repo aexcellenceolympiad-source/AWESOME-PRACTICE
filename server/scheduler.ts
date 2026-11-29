@@ -1,5 +1,6 @@
 import { db, getSetting, logAutomation, parseSyllabusTopics } from './db.ts';
 import { generateTestWithGemini, persistGeneratedTest } from './aiGenerator.ts';
+import { hasConfiguredEngineKey, isQuotaExceededError, sanitizeEngineError } from './aiClient.ts';
 import { notifyTestLiveToClass, sendResultEmailToStudent } from './comms.ts';
 
 let isTickRunning = false;
@@ -606,9 +607,9 @@ export async function runSchedulerTick(): Promise<{
       }
     }
 
-    // 3. Execute due AI Automation Schedules (unless globally paused)
+    // 3. Execute due Automation Schedules (unless globally paused)
     const paused = getSetting('automation_paused', '0') === '1';
-    if (!paused && process.env.GEMINI_API_KEY?.trim()) {
+    if (!paused && hasConfiguredEngineKey()) {
       const dueSchedules = db
         .prepare('SELECT id, title FROM schedules WHERE is_active = 1 AND next_run_at <= ?')
         .all(nowIso) as Array<{ id: number; title: string }>;
@@ -618,8 +619,9 @@ export async function runSchedulerTick(): Promise<{
           await executeScheduleNow(sc.id, 'scheduler');
           generated += 1;
         } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Unknown generation error';
-          const retryAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+          const msg = sanitizeEngineError(err);
+          const backoffMs = isQuotaExceededError(err) ? 60 * 60 * 1000 : 10 * 60 * 1000;
+          const retryAt = new Date(Date.now() + backoffMs).toISOString();
           db.prepare('UPDATE schedules SET last_error = ?, next_run_at = ? WHERE id = ?').run(msg, retryAt, sc.id);
           logAutomation('Auto Schedule Failed', 'error', `${sc.title}: ${msg}`, sc.id, null);
         }

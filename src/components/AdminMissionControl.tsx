@@ -225,7 +225,7 @@ export default function AdminMissionControl({
     pyqReference: '',
     difficulty: 'PYQ',
     topicsPerTest: '1',
-    questionCount: '50',
+    questionCount: '25',
     marksPerQ: '4',
     negMarks: '1',
     durationMins: '45',
@@ -251,7 +251,7 @@ export default function AdminMissionControl({
     pyqReference: '',
     difficulty: 'PYQ',
     topicsPerTest: '1',
-    questionCount: '50',
+    questionCount: '25',
     marksPerQ: '4',
     negMarks: '1',
     durationMins: '45',
@@ -1563,14 +1563,19 @@ function triggerAeoScheduler() {
                         className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
                       />
                     </div>
-                    <button
-                      type="submit"
-                      disabled={aiRunning}
-                      className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 sm:w-auto"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      {aiRunning ? 'Generating Bilingual Paper...' : 'Generate & Publish Live Now'}
-                    </button>
+                    <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <button
+                        type="submit"
+                        disabled={aiRunning}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 sm:w-auto"
+                      >
+                        <Sparkles className="h-4 w-4" />
+                        {aiRunning ? 'Generating Bilingual Paper...' : 'Generate & Publish Live Now'}
+                      </button>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        1–25 MCQs = 1 server request (best for Free Tier daily quota). You can set up to 100 MCQs anytime.
+                      </p>
+                    </div>
                   </form>
                 )}
 

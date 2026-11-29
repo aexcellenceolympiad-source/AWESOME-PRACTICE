@@ -1,6 +1,7 @@
-import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
+import { Type, ThinkingLevel } from '@google/genai';
 import crypto from 'node:crypto';
 import { db, logAutomation } from './db.ts';
+import { EngineError, generateContentWithFallback, hasConfiguredEngineKey, sanitizeEngineError } from './aiClient.ts';
 
 export interface GeneratedQuestion {
   topic: string;
@@ -24,21 +25,6 @@ export interface GeneratePaperInput {
   pyqReference: string;
   difficulty: string;
   questionCount: number;
-}
-
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error('Question engine is not configured on the server.');
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
 }
 
 function normalizeQuestionText(text: string): string {
@@ -65,8 +51,8 @@ function getHistoricalQuestionContext(classId: number, subject: string): { hashe
   const recentStems: string[] = [];
   for (const r of rows) {
     hashes.add(r.concept_hash);
-    if (recentStems.length < 45) {
-      recentStems.push(`[${r.topic}] ${r.en.slice(0, 110)}`);
+    if (recentStems.length < 40) {
+      recentStems.push(`[${r.topic}] ${r.en.slice(0, 100)}`);
     }
   }
   return { hashes, recentStems };
@@ -78,7 +64,7 @@ function getDifficultyInstruction(difficulty: string): string {
     case 'LOW':
       return 'DIFFICULTY = LOW: Focus on foundational definitions, direct single-step formulas, standard SI units, and clear conceptual recall.';
     case 'MEDIUM':
-      return 'DIFFICULTY = MEDIUM: Focus on 2-step conceptual application, standard numerical problem-solving, and board/olympiad level reasoning.';
+      return 'DIFFICULTY = MEDIUM: Focus on 2-step conceptual application, standard numerical problem-solving, and board/competitive level reasoning.';
     case 'HIGH':
       return 'DIFFICULTY = HIGH: Focus on deep analytical multi-concept numericals, tricky edge cases, assertion-reason logic, and advanced competitive rigor.';
     case 'PYQ':
@@ -89,7 +75,6 @@ function getDifficultyInstruction(difficulty: string): string {
 }
 
 async function generateBatch(
-  ai: GoogleGenAI,
   input: GeneratePaperInput,
   batchSize: number,
   batchIndex: number,
@@ -100,7 +85,7 @@ async function generateBatch(
   const avoidBlock =
     avoidStems.length > 0
       ? `\nDO NOT REPEAT OR PARAPHRASE ANY OF THESE PREVIOUSLY ASKED QUESTIONS:\n${avoidStems
-          .slice(0, 50)
+          .slice(0, 40)
           .map((s, idx) => `${idx + 1}. ${s}`)
           .join('\n')}`
       : '';
@@ -136,13 +121,15 @@ CRITICAL QUALITY RULES:
 5. VERIFIED ANSWER KEY: "ans" MUST be the exact 0-based integer index (0, 1, 2, or 3) of the single unambiguously correct option, verified mathematically/conceptually before outputting.
 6. EXPLANATIONS: Provide clear step-by-step solutions in both English ("explanation_en") and Hindi ("explanation_hi").`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+  const tier = input.difficulty.trim().toUpperCase();
+  const thinkingLevel = tier === 'HIGH' || tier === 'PYQ' ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW;
+
+  const response = await generateContentWithFallback(() => ({
     contents: prompt,
     config: {
       systemInstruction:
-        'You are an official Olympiad and Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), and verify every calculation and answer key index before returning JSON.',
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+        'You are an official Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), and verify every calculation and answer key index before returning JSON.',
+      thinkingConfig: { thinkingLevel },
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.ARRAY,
@@ -170,7 +157,7 @@ CRITICAL QUALITY RULES:
         },
       },
     },
-  });
+  }));
 
   const rawText = (response.text ?? '[]').trim();
   const parsed = JSON.parse(rawText) as unknown;
@@ -222,7 +209,10 @@ CRITICAL QUALITY RULES:
 }
 
 export async function generateTestWithGemini(input: GeneratePaperInput): Promise<GeneratedQuestion[]> {
-  const ai = getAiClient();
+  if (!hasConfiguredEngineKey()) {
+    throw new EngineError('Question engine is not configured on the server.', 503, false);
+  }
+
   const targetCount = Math.max(1, Math.min(100, Math.round(input.questionCount)));
   const { hashes: historicalHashes, recentStems } = getHistoricalQuestionContext(input.classId, input.subject);
 
@@ -230,10 +220,11 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
   const seenHashes = new Set<string>(historicalHashes);
   const avoidStems = [...recentStems];
 
-  const batchSizeLimit = 12;
+  // Larger batch size (up to 25 MCQs per call) reduces API usage by 3x-5x on free-tier keys
+  const batchSizeLimit = 25;
   const totalBatches = Math.ceil(targetCount / batchSizeLimit);
   let attempts = 0;
-  const maxAttempts = totalBatches + 4;
+  const maxAttempts = totalBatches + 2;
 
   const assignedTopics = input.selectedTopics.length > 0 ? input.selectedTopics : [input.subject];
 
@@ -242,7 +233,6 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
     const currentBatchSize = Math.min(batchSizeLimit, remaining);
     const batchIdx = Math.min(attempts, totalBatches - 1);
 
-    // If many topics are selected (e.g. 25, 50, 100 topics in one test), rotate topic slices per batch
     let batchTopics = assignedTopics;
     if (assignedTopics.length > currentBatchSize) {
       const sliceSize = Math.max(1, Math.ceil(assignedTopics.length / totalBatches));
@@ -258,24 +248,35 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
 
     for (let retry = 0; retry < 2; retry++) {
       try {
-        batchQuestions = await generateBatch(ai, input, currentBatchSize, batchIdx, totalBatches, batchTopics, avoidStems);
+        batchQuestions = await generateBatch(input, currentBatchSize, batchIdx, totalBatches, batchTopics, avoidStems);
         lastErr = null;
         break;
       } catch (err) {
         lastErr = err;
-        await new Promise((r) => setTimeout(r, 800 * (retry + 1)));
+        // Never waste retries on quota exhaustion (model/key fallback already ran inside generateContentWithFallback)
+        if (err instanceof EngineError && err.isQuota) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 700));
       }
     }
 
-    if (lastErr && collected.length === 0) {
-      throw lastErr;
+    if (lastErr) {
+      if (collected.length === 0) {
+        if (lastErr instanceof EngineError) throw lastErr;
+        throw new EngineError(sanitizeEngineError(lastErr), 502, false);
+      }
+      // If we already gathered questions in an earlier batch and a later batch hit quota, return what we gathered cleanly
+      if (lastErr instanceof EngineError && lastErr.isQuota) {
+        break;
+      }
     }
 
     for (const q of batchQuestions) {
       if (collected.length >= targetCount) break;
       if (seenHashes.has(q.concept_hash)) continue;
       seenHashes.add(q.concept_hash);
-      avoidStems.unshift(`[${q.topic}] ${q.en.slice(0, 110)}`);
+      avoidStems.unshift(`[${q.topic}] ${q.en.slice(0, 100)}`);
       collected.push(q);
     }
 
@@ -283,7 +284,7 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
   }
 
   if (collected.length === 0) {
-    throw new Error('Question engine could not produce valid unique questions matching the schema.');
+    throw new EngineError('Question engine could not produce valid unique questions matching the schema.', 502, false);
   }
 
   return collected;
