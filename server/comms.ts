@@ -8,14 +8,14 @@ export interface GatewayStatus {
 }
 
 function getAppsScriptUrl(): string {
-  return (process.env.APPS_SCRIPT_WEBHOOK_URL || getSetting('apps_script_webhook_url', '')).trim();
+  return (getSetting('apps_script_webhook_url', '') || process.env.APPS_SCRIPT_WEBHOOK_URL || '').trim();
 }
 
 export function getGatewayStatus(): GatewayStatus {
   const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
   const hasAppsScript = Boolean(getAppsScriptUrl());
 
-  const emailMode = hasSmtp ? 'smtp' : hasAppsScript ? 'apps_script' : 'sandbox';
+  const emailMode = hasAppsScript ? 'apps_script' : hasSmtp ? 'smtp' : 'sandbox';
 
   return {
     emailMode,
@@ -50,7 +50,7 @@ function recordNotification(params: {
   );
 }
 
-const MAIL_FETCH_TIMEOUT_MS = 8000;
+const MAIL_FETCH_TIMEOUT_MS = 10000;
 
 export async function dispatchEmail(params: {
   to: string;
@@ -62,7 +62,66 @@ export async function dispatchEmail(params: {
 }): Promise<{ ok: boolean; mode: string; errorMessage?: string }> {
   const hasSmtp = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
   const appsScriptUrl = getAppsScriptUrl();
-  let smtpError = '';
+  let appsScriptError = '';
+
+  if (appsScriptUrl) {
+    try {
+      const res = await fetch(appsScriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(MAIL_FETCH_TIMEOUT_MS),
+        body: JSON.stringify({
+          type: 'email',
+          to: params.to,
+          subject: params.subject,
+          text: params.text,
+          html: params.html || `<div style="font-family:sans-serif;line-height:1.6;">${params.text.replace(/\n/g, '<br/>')}</div>`,
+          eventType: params.eventType,
+        }),
+      });
+      const bodyText = await res.text();
+      if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
+
+      let parsed: { ok?: boolean; error?: string } | null = null;
+      try {
+        parsed = JSON.parse(bodyText) as { ok?: boolean; error?: string };
+      } catch {
+        throw new Error(
+          'Apps Script returned HTML instead of JSON. Redeploy Web App with "Execute as: Me" and "Who has access: Anyone", and paste the /exec URL.'
+        );
+      }
+      if (!parsed?.ok) {
+        throw new Error(parsed?.error || 'Apps Script returned ok: false');
+      }
+
+      recordNotification({
+        studentId: params.studentId,
+        channel: 'email',
+        recipient: params.to,
+        eventType: params.eventType,
+        subject: params.subject,
+        body: params.text,
+        status: 'sent',
+      });
+      return { ok: true, mode: 'apps_script' };
+    } catch (err) {
+      appsScriptError = err instanceof Error ? err.message : 'Apps Script webhook error';
+      recordNotification({
+        studentId: params.studentId,
+        channel: 'email',
+        recipient: params.to,
+        eventType: params.eventType,
+        subject: params.subject,
+        body: params.text,
+        status: 'failed',
+        errorMessage: appsScriptError,
+      });
+      if (!hasSmtp) {
+        return { ok: false, mode: 'apps_script', errorMessage: appsScriptError };
+      }
+    }
+  }
 
   if (hasSmtp) {
     try {
@@ -99,7 +158,7 @@ export async function dispatchEmail(params: {
       });
       return { ok: true, mode: 'smtp' };
     } catch (err) {
-      smtpError = err instanceof Error ? err.message : 'SMTP error';
+      const smtpError = err instanceof Error ? err.message : 'SMTP error';
       recordNotification({
         studentId: params.studentId,
         channel: 'email',
@@ -110,54 +169,10 @@ export async function dispatchEmail(params: {
         status: 'failed',
         errorMessage: smtpError,
       });
-      if (!appsScriptUrl) {
-        return { ok: false, mode: 'smtp', errorMessage: smtpError };
-      }
-    }
-  }
-
-  if (appsScriptUrl) {
-    try {
-      const res = await fetch(appsScriptUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(MAIL_FETCH_TIMEOUT_MS),
-        body: JSON.stringify({
-          type: 'email',
-          to: params.to,
-          subject: params.subject,
-          text: params.text,
-          html: params.html || '',
-          eventType: params.eventType,
-        }),
-      });
-      if (!res.ok) throw new Error(`Apps Script HTTP ${res.status}`);
-      recordNotification({
-        studentId: params.studentId,
-        channel: 'email',
-        recipient: params.to,
-        eventType: params.eventType,
-        subject: params.subject,
-        body: params.text,
-        status: 'sent',
-      });
-      return { ok: true, mode: 'apps_script' };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Apps Script webhook error';
-      recordNotification({
-        studentId: params.studentId,
-        channel: 'email',
-        recipient: params.to,
-        eventType: params.eventType,
-        subject: params.subject,
-        body: params.text,
-        status: 'failed',
-        errorMessage: msg,
-      });
       return {
         ok: false,
-        mode: 'apps_script',
-        errorMessage: smtpError ? `${smtpError}; Apps Script fallback: ${msg}` : msg,
+        mode: appsScriptError ? 'apps_script' : 'smtp',
+        errorMessage: appsScriptError ? `${appsScriptError}; SMTP fallback: ${smtpError}` : smtpError,
       };
     }
   }

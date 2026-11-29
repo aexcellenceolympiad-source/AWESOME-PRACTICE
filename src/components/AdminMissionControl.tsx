@@ -127,6 +127,8 @@ export default function AdminMissionControl({
     sandboxActive: true,
   });
   const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [testingEmail, setTestingEmail] = useState(false);
   const [logs, setLogs] = useState<AutomationLog[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
@@ -296,6 +298,28 @@ export default function AdminMissionControl({
       void loadAll();
     } catch (err) {
       showNotice('error', err instanceof Error ? err.message : 'Failed to save settings.');
+    }
+  };
+
+  const handleSendTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTestingEmail(true);
+    setBanner(null);
+    try {
+      const res = await apiRequest<{ ok: boolean; mode: string }>('/api/admin/test-email', {
+        method: 'POST',
+        token,
+        body: { to: testEmailTo },
+      });
+      showNotice(
+        'success',
+        `Test email dispatched via ${res.mode.toUpperCase()}! Check inbox of ${testEmailTo}.`
+      );
+      void loadAll();
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Test email failed.');
+    } finally {
+      setTestingEmail(false);
     }
   };
 
@@ -513,20 +537,25 @@ export default function AdminMissionControl({
   const schedIntervalNum = Math.max(15, Math.min(1440, Math.round(Number(schedForm.intervalMins) || 120)));
   const previewDailySlots = computePreviewSlots(schedForm.startTime, schedForm.expireTime, schedIntervalNum);
 
-  const appsScriptSnippet = `// Optional Google Apps Script Bridge (Code.gs)
-// Deploy as Web App (Execute as: Me, Who has access: Anyone)
+  const appsScriptSnippet = `// Google Apps Script Bridge (Code.gs) for AEO Gmail OTP & Results
+// Deploy as Web App: Execute as = "Me", Who has access = "Anyone"
 function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
-  if (data.type === "email") {
-    MailApp.sendEmail({
-      to: data.to,
-      subject: data.subject,
-      body: data.text,
-      htmlBody: data.html || undefined
-    });
+  try {
+    var data = JSON.parse(e.postData.contents);
+    if (data.type === "email") {
+      MailApp.sendEmail({
+        to: data.to,
+        subject: data.subject,
+        body: data.text,
+        htmlBody: data.html || undefined
+      });
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true }))
-    .setMimeType(ContentService.MimeType.JSON);
 }
 
 // Optional time-driven trigger (every 5 minutes) to wake your server scheduler
@@ -1836,14 +1865,43 @@ function triggerAeoScheduler() {
                       />
                     </div>
                   </div>
-                  <button
-                    type="submit"
-                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:w-auto"
+                    <button
+                      type="submit"
+                      className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:w-auto"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Save Configuration
+                    </button>
+                  </form>
+
+                  <form
+                    onSubmit={handleSendTestEmail}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
                   >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Save Configuration
-                  </button>
-                </form>
+                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      Test Email Delivery (Verify Apps Script / Gateway)
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Current Email Mode: <strong className="uppercase text-slate-800 dark:text-slate-200">{gateway.emailMode}</strong>. Save your Apps Script URL above first, then send a 1-click test email.
+                    </p>
+                    <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                      <input
+                        type="email"
+                        required
+                        placeholder="your-email@gmail.com"
+                        value={testEmailTo}
+                        onChange={(e) => setTestEmailTo(e.target.value)}
+                        className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                      />
+                      <button
+                        type="submit"
+                        disabled={testingEmail}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                      >
+                        {testingEmail ? 'Sending...' : 'Send Test Email'}
+                      </button>
+                    </div>
+                  </form>
 
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1852,7 +1910,7 @@ function triggerAeoScheduler() {
                         Ready-to-Use Google Apps Script (Code.gs)
                       </h3>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Paste into script.google.com if you want Gmail delivery + external time-driven cron triggers.
+                        Paste into script.google.com → Deploy → New deployment → Web App (Execute as: Me, Who has access: Anyone) → Copy /exec URL.
                       </p>
                     </div>
                     <button

@@ -1189,7 +1189,28 @@ app.post('/api/admin/settings', requireAdmin, (req, res) => {
     }
     setSetting('apps_script_webhook_url', url);
   }
-  res.json({ ok: true });
+  res.json({ ok: true, gateway: getGatewayStatus() });
+});
+
+app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
+  const to = String(req.body?.to || '').trim().toLowerCase();
+  if (!isValidEmail(to)) {
+    res.status(400).json({ error: 'Please enter a valid recipient email address to test.' });
+    return;
+  }
+  const result = await dispatchEmail({
+    to,
+    subject: '[AEO] Test Email — Google Apps Script Working!',
+    text: 'Congratulations! Your Academic Excellence Olympiad portal successfully delivered this email via Google Apps Script HTTPS.',
+    eventType: 'admin_test',
+  });
+  if (!result.ok) {
+    res.status(502).json({
+      error: `Test email failed (${result.errorMessage || result.mode}).`,
+    });
+    return;
+  }
+  res.json({ ok: true, mode: result.mode });
 });
 
 // Admin Classes CRUD
