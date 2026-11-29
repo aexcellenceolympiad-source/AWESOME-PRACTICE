@@ -96,6 +96,7 @@ export function initDatabase(): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       title TEXT NOT NULL,
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      board TEXT NOT NULL DEFAULT '',
       subject TEXT NOT NULL,
       syllabus TEXT NOT NULL,
       topics_json TEXT NOT NULL DEFAULT '[]',
@@ -111,6 +112,7 @@ export function initDatabase(): void {
       expire_time TEXT NOT NULL,
       frequency_per_day INTEGER NOT NULL,
       interval_mins INTEGER NOT NULL DEFAULT 120,
+      custom_times_json TEXT NOT NULL DEFAULT '[]',
       timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
       is_active INTEGER NOT NULL DEFAULT 1,
       last_generated_at TEXT,
@@ -123,6 +125,7 @@ export function initDatabase(): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       schedule_id INTEGER REFERENCES schedules(id) ON DELETE SET NULL,
       class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+      board TEXT NOT NULL DEFAULT '',
       subject TEXT NOT NULL,
       title TEXT NOT NULL,
       difficulty TEXT NOT NULL,
@@ -213,7 +216,10 @@ export function initDatabase(): void {
   ensureColumn('schedules', 'topics_per_test', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('schedules', 'current_topic_index', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('schedules', 'interval_mins', 'INTEGER NOT NULL DEFAULT 120');
+  ensureColumn('schedules', 'custom_times_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn('schedules', 'board', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('schedules', 'timezone', "TEXT NOT NULL DEFAULT 'Asia/Kolkata'");
+  ensureColumn('tests', 'board', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('tests', 'covered_topics', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('tests', 'next_topic_info', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('tests', 'never_expire', 'INTEGER NOT NULL DEFAULT 1');

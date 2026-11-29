@@ -32,6 +32,7 @@ export interface StudentProfile {
 export interface StudentTestSummary {
   id: number;
   class_id: number;
+  board?: string;
   subject: string;
   title: string;
   difficulty: string;
@@ -64,6 +65,7 @@ export interface StudentTestSummary {
 export interface UpcomingScheduleInfo {
   id: number;
   title: string;
+  board?: string;
   subject: string;
   difficulty: string;
   question_count: number;
@@ -72,6 +74,7 @@ export interface UpcomingScheduleInfo {
   interval_mins: number;
   start_time?: string;
   expire_time?: string;
+  custom_times_json?: string;
   timezone?: string;
   topics_per_test: number;
   current_topic_index: number;
@@ -158,6 +161,7 @@ export interface ScheduleRecord {
   title: string;
   class_id: number;
   class_name: string;
+  board?: string;
   subject: string;
   syllabus: string;
   topics_json: string;
@@ -173,6 +177,7 @@ export interface ScheduleRecord {
   expire_time: string;
   frequency_per_day: number;
   interval_mins: number;
+  custom_times_json?: string;
   timezone: string;
   is_active: number;
   last_generated_at: string | null;
@@ -186,6 +191,7 @@ export interface AdminTestRecord {
   schedule_id: number | null;
   class_id: number;
   class_name: string;
+  board?: string;
   subject: string;
   title: string;
   difficulty: string;

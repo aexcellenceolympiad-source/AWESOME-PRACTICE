@@ -168,6 +168,37 @@ export default function StudentDashboard({
     return `Every ${safe} mins`;
   };
 
+  const formatScheduleTimingSummary = (sc: UpcomingScheduleInfo) => {
+    if (sc.custom_times_json) {
+      try {
+        const parsed = JSON.parse(sc.custom_times_json) as unknown;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const labels = parsed
+            .map((t) => String(t).trim())
+            .filter((t) => /^\d{1,2}:\d{2}$/.test(t))
+            .map((hhmm) => {
+              const [h, m] = hhmm.split(':').map(Number);
+              const ampm = h >= 12 ? 'PM' : 'AM';
+              const h12 = h % 12 === 0 ? 12 : h % 12;
+              return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+            });
+          if (labels.length > 0) {
+            return `${labels.length} test(s)/day · Daily at ${labels.join(', ')}`;
+          }
+        }
+      } catch {
+        // Fallback to interval formatting
+      }
+    }
+    return `${formatIntervalBadge(sc.interval_mins)}${sc.start_time ? ` · From ${sc.start_time}` : ''}${
+      sc.expire_time === '00:00'
+        ? ' · Pauses after 12 AM'
+        : sc.expire_time
+        ? ` · Cutoff ${sc.expire_time}`
+        : ''
+    }`;
+  };
+
   // Tests never auto-expire — available until attempted by the student or removed by Admin
   const liveTests = tests.filter(
     (t) => t.status === 'live' && (!t.attempt_status || t.attempt_status === 'in_progress')
@@ -366,7 +397,8 @@ export default function StudentDashboard({
                 >
                   <div>
                     <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      Open · {t.subject} · {t.difficulty}
+                      Open · {t.subject}
+                      {t.board ? ` · ${t.board}` : ''} · {t.difficulty}
                     </p>
                     <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900 dark:text-white">
                       {t.title}
@@ -449,16 +481,12 @@ export default function StudentDashboard({
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-slate-900 dark:text-white">{sc.title}</p>
                           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                            {sc.subject} · {sc.difficulty} · {sc.question_count} MCQs · {sc.topics_per_test} Topic(s)/Test
+                            {sc.subject}
+                            {sc.board ? ` · ${sc.board}` : ''} · {sc.difficulty} · {sc.question_count} MCQs ·{' '}
+                            {sc.topics_per_test} Topic(s)/Test
                           </p>
                           <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                            {formatIntervalBadge(sc.interval_mins)}
-                            {sc.start_time ? ` · From ${sc.start_time}` : ''}
-                            {sc.expire_time === '00:00'
-                              ? ' · Pauses after 12 AM'
-                              : sc.expire_time
-                              ? ` · Cutoff ${sc.expire_time}`
-                              : ''}
+                            {formatScheduleTimingSummary(sc)}
                           </p>
                           {nextTopicLabel && (
                             <p className="mt-1 truncate text-xs font-medium text-blue-700 dark:text-blue-400">
@@ -550,7 +578,8 @@ export default function StudentDashboard({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                            {t.subject} · Solutions Ready
+                            {t.subject}
+                            {t.board ? ` · ${t.board}` : ''} · Solutions Ready
                           </p>
                           <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
                             {t.title}

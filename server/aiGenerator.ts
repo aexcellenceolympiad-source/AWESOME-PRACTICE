@@ -18,6 +18,7 @@ export interface GeneratedQuestion {
 export interface GeneratePaperInput {
   classId: number;
   className: string;
+  board?: string;
   subject: string;
   title: string;
   syllabus: string;
@@ -101,9 +102,13 @@ async function generateBatch(
           .join('\n')}`
       : `SYLLABUS:\n${input.syllabus}`;
 
+  const boardBlock = input.board?.trim()
+    ? `\nEDUCATION BOARD: ${input.board.trim()} Board (strictly align questions, textbook terminology, numerical standards, and style with the ${input.board.trim()} syllabus & exam pattern)`
+    : '';
+
   const prompt = `Generate exactly ${batchSize} unique, high-precision bilingual (English + pure Devanagari Hindi) multiple-choice questions.
 
-EXAM / CLASS TARGET: ${input.className}
+EXAM / CLASS TARGET: ${input.className}${boardBlock}
 SUBJECT: ${input.subject}
 TEST TITLE: ${input.title}
 ${getDifficultyInstruction(input.difficulty)}
@@ -293,6 +298,7 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
 export function persistGeneratedTest(params: {
   scheduleId: number | null;
   classId: number;
+  board?: string;
   subject: string;
   title: string;
   difficulty: string;
@@ -309,19 +315,21 @@ export function persistGeneratedTest(params: {
   const status = new Date(params.startsAt).getTime() <= Date.now() ? 'live' : 'scheduled';
   // Tests never expire automatically — Admin deletes them manually
   const neverExpireAt = '2099-12-31T23:59:59.000Z';
+  const boardVal = String(params.board || '').trim().toUpperCase();
 
   const insertTestTx = db.transaction(() => {
     const res = db
       .prepare(`
         INSERT INTO tests (
-          schedule_id, class_id, subject, title, difficulty, covered_topics, next_topic_info, never_expire,
+          schedule_id, class_id, board, subject, title, difficulty, covered_topics, next_topic_info, never_expire,
           total_q, marks_per_q, neg_marks, duration_mins, starts_at, expires_at,
           status, review_published, source, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
       `)
       .run(
         params.scheduleId,
         params.classId,
+        boardVal,
         params.subject,
         params.title,
         params.difficulty,

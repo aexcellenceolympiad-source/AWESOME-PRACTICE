@@ -3,6 +3,7 @@ import {
   Activity,
   CalendarClock,
   CheckCircle2,
+  Clock,
   Copy,
   Database,
   Download,
@@ -11,6 +12,7 @@ import {
   FolderPlus,
   Layers,
   PauseCircle,
+  Pencil,
   Play,
   PlayCircle,
   Plus,
@@ -47,7 +49,61 @@ type AdminTab = 'overview' | 'schedules' | 'tests' | 'classes' | 'students' | 'i
 
 const TOPIC_COUNT_OPTIONS = [1, 2, 3, 5, 10, 25, 50, 100];
 const DIFFICULTY_OPTIONS = ['LOW', 'MEDIUM', 'HIGH', 'PYQ'] as const;
+const BOARD_OPTIONS = ['CBSE', 'ICSE', 'JAC'] as const;
 const INTERVAL_PRESETS = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720];
+const DEFAULT_TIME_SUGGESTIONS = ['17:00', '10:00', '20:00', '08:00', '13:00', '15:00', '19:00', '21:00', '07:00', '22:00'];
+
+function isSchoolClass7To12Selected(classes: ExamClass[], classId: string, customClassName: string): boolean {
+  const custom = customClassName.trim();
+  const matched = custom ? null : classes.find((c) => String(c.id) === String(classId));
+  const targetName = custom || matched?.name || '';
+  const targetCode = matched?.code || '';
+  return (
+    /^CLS-(7|8|9|10|11|12)$/i.test(targetCode) ||
+    /\bclass\s*(?:7|8|9|10|11|12)\b/i.test(targetName) ||
+    /\b(?:7th|8th|9th|10th|11th|12th)\b/i.test(targetName)
+  );
+}
+
+function formatHHMM12(hhmm: string): string {
+  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (!Number.isInteger(h) || !Number.isInteger(min)) return hhmm;
+  return formatClock12(h * 60 + min);
+}
+
+function parseCustomTimesJson(raw?: string): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((t) => String(t).trim()).filter((t) => /^\d{1,2}:\d{2}$/.test(t));
+  } catch {
+    return [];
+  }
+}
+
+function adjustTimeSlotsCount(currentTimes: string[], targetCountRaw: number): string[] {
+  const targetCount = Math.max(1, Math.min(48, Math.round(targetCountRaw || 1)));
+  const next = currentTimes.length > 0 ? [...currentTimes] : ['17:00'];
+  if (next.length > targetCount) {
+    return next.slice(0, targetCount);
+  }
+  while (next.length < targetCount) {
+    const unusedPreset = DEFAULT_TIME_SUGGESTIONS.find((t) => !next.includes(t));
+    if (unusedPreset) {
+      next.push(unusedPreset);
+    } else {
+      const last = next[next.length - 1] || '09:00';
+      const [lh, lm] = last.split(':').map(Number);
+      const mins = ((Number.isFinite(lh) ? lh : 9) * 60 + (Number.isFinite(lm) ? lm : 0) + 60) % 1440;
+      next.push(`${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`);
+    }
+  }
+  return next;
+}
 
 function formatIntervalLabel(mins: number): string {
   const safe = Math.max(15, Math.round(Number(mins) || 120));
@@ -214,12 +270,15 @@ export default function AdminMissionControl({
   const [tests, setTests] = useState<AdminTestRecord[]>([]);
   const [students, setStudents] = useState<AdminStudentRecord[]>([]);
 
-  // Schedule creation state
+  // Schedule creation & editing state
   const [runningScheduleId, setRunningScheduleId] = useState<number | null>(null);
-  const [schedForm, setSchedForm] = useState({
+  const [editingScheduleId, setEditingScheduleId] = useState<number | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
     title: '',
     classId: '',
     customClassName: '',
+    board: '',
     subject: '',
     syllabus: '',
     pyqReference: '',
@@ -229,6 +288,29 @@ export default function AdminMissionControl({
     marksPerQ: '4',
     negMarks: '1',
     durationMins: '45',
+    scheduleMode: 'custom_times' as 'custom_times' | 'interval',
+    customTimes: ['17:00'],
+    startTime: '09:00',
+    expireTime: '00:00',
+    intervalMins: '120',
+    timezone: 'Asia/Kolkata',
+  });
+  const [schedForm, setSchedForm] = useState({
+    title: '',
+    classId: '',
+    customClassName: '',
+    board: '',
+    subject: '',
+    syllabus: '',
+    pyqReference: '',
+    difficulty: 'PYQ',
+    topicsPerTest: '1',
+    questionCount: '25',
+    marksPerQ: '4',
+    negMarks: '1',
+    durationMins: '45',
+    scheduleMode: 'custom_times' as 'custom_times' | 'interval',
+    customTimes: ['17:00'],
     startTime: '09:00',
     expireTime: '00:00',
     intervalMins: '120',
@@ -246,6 +328,7 @@ export default function AdminMissionControl({
     title: '',
     classId: '',
     customClassName: '',
+    board: '',
     subject: '',
     syllabus: '',
     pyqReference: '',
@@ -260,6 +343,7 @@ export default function AdminMissionControl({
     title: '',
     classId: '',
     customClassName: '',
+    board: '',
     subject: '',
     marksPerQ: '4',
     negMarks: '1',
@@ -403,6 +487,14 @@ export default function AdminMissionControl({
     e.preventDefault();
     try {
       const intervalNum = Math.max(15, Math.min(1440, Math.round(Number(schedForm.intervalMins) || 120)));
+      const useCustom = schedForm.scheduleMode === 'custom_times';
+      const cleanedTimes = Array.from(new Set(schedForm.customTimes.map((t) => t.trim()).filter(Boolean))).sort();
+      if (useCustom && cleanedTimes.length === 0) {
+        showNotice('error', 'Please add at least 1 test live time.');
+        return;
+      }
+
+      const showBoard = isSchoolClass7To12Selected(classes, schedForm.classId, schedForm.customClassName);
       const res = await apiRequest<{ id: number; topicCount: number; dailySlotsCount?: number }>(
         '/api/admin/schedules',
         {
@@ -412,6 +504,7 @@ export default function AdminMissionControl({
             title: schedForm.title,
             classId: Number(schedForm.classId),
             customClassName: schedForm.customClassName,
+            board: showBoard ? schedForm.board : '',
             subject: schedForm.subject,
             syllabus: schedForm.syllabus,
             pyqReference: schedForm.pyqReference,
@@ -421,6 +514,8 @@ export default function AdminMissionControl({
             marksPerQ: Number(schedForm.marksPerQ),
             negMarks: Number(schedForm.negMarks),
             durationMins: Number(schedForm.durationMins),
+            scheduleMode: schedForm.scheduleMode,
+            customTimes: useCustom ? cleanedTimes : [],
             startTime: schedForm.startTime,
             expireTime: schedForm.expireTime,
             intervalMins: intervalNum,
@@ -432,18 +527,99 @@ export default function AdminMissionControl({
         ...f,
         title: '',
         customClassName: '',
+        board: '',
         subject: '',
         syllabus: '',
         pyqReference: '',
       }));
       onRefreshPublicConfig();
+      const timingSummary = useCustom
+        ? `Daily at ${cleanedTimes.map(formatHHMM12).join(', ')} (${cleanedTimes.length} test/day)`
+        : `${formatIntervalLabel(intervalNum)}, ${res.dailySlotsCount ?? 1} slot(s)/day`;
       showNotice(
         'success',
-        `Auto Schedule armed with ${res.topicCount} topic(s) (${formatIntervalLabel(intervalNum)}, ${res.dailySlotsCount ?? 1} slot(s)/day). Next test auto-generates on schedule or via "Generate Now".`
+        `Auto Schedule armed with ${res.topicCount} topic(s) · ${timingSummary}. Next test auto-generates on schedule or via "Generate Now".`
       );
       void loadAll();
     } catch (err) {
       showNotice('error', err instanceof Error ? err.message : 'Could not create schedule.');
+    }
+  };
+
+  const handleOpenEditSchedule = (sc: ScheduleRecord) => {
+    if (editingScheduleId === sc.id) {
+      setEditingScheduleId(null);
+      return;
+    }
+    const existingCustomTimes = parseCustomTimesJson(sc.custom_times_json);
+    setEditForm({
+      title: sc.title,
+      classId: String(sc.class_id),
+      customClassName: '',
+      board: sc.board || '',
+      subject: sc.subject,
+      syllabus: sc.syllabus,
+      pyqReference: sc.pyq_reference || '',
+      difficulty: sc.difficulty || 'PYQ',
+      topicsPerTest: String(sc.topics_per_test || 1),
+      questionCount: String(sc.question_count || 25),
+      marksPerQ: String(sc.marks_per_q ?? 4),
+      negMarks: String(sc.neg_marks ?? 1),
+      durationMins: String(sc.duration_mins || 45),
+      scheduleMode: existingCustomTimes.length > 0 ? 'custom_times' : 'interval',
+      customTimes: existingCustomTimes.length > 0 ? existingCustomTimes : [sc.start_time || '17:00'],
+      startTime: sc.start_time || '09:00',
+      expireTime: sc.expire_time || '00:00',
+      intervalMins: String(sc.interval_mins || 120),
+      timezone: sc.timezone || 'Asia/Kolkata',
+    });
+    setEditingScheduleId(sc.id);
+  };
+
+  const handleSaveScheduleEdit = async (e: React.FormEvent, scheduleId: number) => {
+    e.preventDefault();
+    const useCustom = editForm.scheduleMode === 'custom_times';
+    const cleanedTimes = Array.from(new Set(editForm.customTimes.map((t) => t.trim()).filter(Boolean))).sort();
+    if (useCustom && cleanedTimes.length === 0) {
+      showNotice('error', 'Please add at least 1 test live time.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const showBoard = isSchoolClass7To12Selected(classes, editForm.classId, editForm.customClassName);
+      await apiRequest(`/api/admin/schedules/${scheduleId}`, {
+        method: 'PATCH',
+        token,
+        body: {
+          title: editForm.title,
+          classId: Number(editForm.classId),
+          customClassName: editForm.customClassName,
+          board: showBoard ? editForm.board : '',
+          subject: editForm.subject,
+          syllabus: editForm.syllabus,
+          pyqReference: editForm.pyqReference,
+          difficulty: editForm.difficulty,
+          topicsPerTest: Number(editForm.topicsPerTest),
+          questionCount: Number(editForm.questionCount),
+          marksPerQ: Number(editForm.marksPerQ),
+          negMarks: Number(editForm.negMarks),
+          durationMins: Number(editForm.durationMins),
+          scheduleMode: editForm.scheduleMode,
+          customTimes: useCustom ? cleanedTimes : [],
+          startTime: editForm.startTime,
+          expireTime: editForm.expireTime,
+          intervalMins: Math.max(15, Math.min(1440, Math.round(Number(editForm.intervalMins) || 120))),
+          timezone: editForm.timezone,
+        },
+      });
+      setEditingScheduleId(null);
+      onRefreshPublicConfig();
+      showNotice('success', `Schedule "${editForm.title}" updated and next run recalculated.`);
+      void loadAll();
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Failed to save schedule changes.');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -486,6 +662,7 @@ export default function AdminMissionControl({
 
   const handleDeleteSchedule = async (id: number) => {
     await apiRequest(`/api/admin/schedules/${id}`, { method: 'DELETE', token });
+    if (editingScheduleId === id) setEditingScheduleId(null);
     showNotice('success', 'Schedule deleted.');
     void loadAll();
   };
@@ -495,6 +672,7 @@ export default function AdminMissionControl({
     setAiRunning(true);
     setBanner(null);
     try {
+      const showBoard = isSchoolClass7To12Selected(classes, oneOffForm.classId, oneOffForm.customClassName);
       const res = await apiRequest<{ questionCount: number; notifiedCount: number; coveredTopics: string }>(
         '/api/admin/tests/generate-ai',
         {
@@ -503,6 +681,7 @@ export default function AdminMissionControl({
           timeoutMs: 120000,
           body: {
             ...oneOffForm,
+            board: showBoard ? oneOffForm.board : '',
             classId: Number(oneOffForm.classId),
             topicsPerTest: Number(oneOffForm.topicsPerTest),
             questionCount: Number(oneOffForm.questionCount),
@@ -516,6 +695,7 @@ export default function AdminMissionControl({
         ...f,
         title: '',
         customClassName: '',
+        board: '',
         subject: '',
         syllabus: '',
         pyqReference: '',
@@ -539,6 +719,7 @@ export default function AdminMissionControl({
     try {
       const parsed = JSON.parse(jsonForm.jsonText);
       const questions = Array.isArray(parsed) ? parsed : [parsed];
+      const showBoard = isSchoolClass7To12Selected(classes, jsonForm.classId, jsonForm.customClassName);
       const res = await apiRequest<{ questionCount: number; notifiedCount: number }>(
         '/api/admin/tests/import-json',
         {
@@ -548,6 +729,7 @@ export default function AdminMissionControl({
             title: jsonForm.title,
             classId: Number(jsonForm.classId),
             customClassName: jsonForm.customClassName,
+            board: showBoard ? jsonForm.board : '',
             subject: jsonForm.subject,
             marksPerQ: Number(jsonForm.marksPerQ),
             negMarks: Number(jsonForm.negMarks),
@@ -556,7 +738,7 @@ export default function AdminMissionControl({
           },
         }
       );
-      setJsonForm((f) => ({ ...f, title: '', customClassName: '', subject: '', jsonText: '' }));
+      setJsonForm((f) => ({ ...f, title: '', customClassName: '', board: '', subject: '', jsonText: '' }));
       onRefreshPublicConfig();
       setTestSubTab('list');
       showNotice('success', `Published ${res.questionCount} questions and notified ${res.notifiedCount} student(s).`);
@@ -934,6 +1116,33 @@ function triggerAeoScheduler() {
                     </div>
                   </div>
 
+                  {isSchoolClass7To12Selected(classes, schedForm.classId, schedForm.customClassName) && (
+                    <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 dark:border-blue-900/50 dark:bg-blue-950/20">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <label className="block text-xs font-bold text-blue-900 dark:text-blue-200">
+                            Education Board (Class 7–12)
+                          </label>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                            Select CBSE, ICSE, or JAC so questions follow that exact board syllabus &amp; pattern.
+                          </p>
+                        </div>
+                        <select
+                          value={schedForm.board}
+                          onChange={(e) => setSchedForm({ ...schedForm, board: e.target.value })}
+                          className="rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 dark:border-blue-800 dark:bg-slate-950 dark:text-white sm:w-56"
+                        >
+                          <option value="">All / General Board</option>
+                          {BOARD_OPTIONS.map((b) => (
+                            <option key={b} value={b}>
+                              {b} Board
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <div className="mb-1 flex items-center justify-between gap-2">
@@ -968,7 +1177,7 @@ function triggerAeoScheduler() {
                     </div>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     <div>
                       <label className="mb-1 block text-xs font-semibold">Difficulty</label>
                       <select
@@ -1038,106 +1247,250 @@ function triggerAeoScheduler() {
                         className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
                       />
                     </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold">Start Time</label>
-                      <input
-                        type="time"
-                        value={schedForm.startTime}
-                        onChange={(e) => setSchedForm({ ...schedForm, startTime: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold">No Test After</label>
-                      <input
-                        type="time"
-                        title="Daily cutoff time (00:00 = 12:00 AM Midnight)"
-                        value={schedForm.expireTime}
-                        onChange={(e) => setSchedForm({ ...schedForm, expireTime: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-                      />
-                    </div>
-                    <div className="col-span-2 sm:col-span-1">
-                      <label className="mb-1 block text-xs font-semibold">Next Test Interval</label>
-                      {!schedForm.customIntervalMode ? (
-                        <select
-                          value={
-                            INTERVAL_PRESETS.includes(Number(schedForm.intervalMins))
-                              ? schedForm.intervalMins
-                              : 'custom'
-                          }
-                          onChange={(e) => {
-                            if (e.target.value === 'custom') {
-                              setSchedForm({ ...schedForm, customIntervalMode: true });
-                            } else {
-                              setSchedForm({
-                                ...schedForm,
-                                intervalMins: e.target.value,
-                                customIntervalMode: false,
-                              });
-                            }
-                          }}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                  </div>
+
+                  {/* Daily Live Timing Mode Box */}
+                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          Daily Test Count &amp; Exact Live Times (Kitne Test Aur Kis Baje Live Honge)
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Set 1 test (e.g. 5:00 PM), 2 tests (e.g. 10:00 AM &amp; 5:00 PM), or any number of daily slots — editable anytime.
+                        </p>
+                      </div>
+                      <div className="inline-flex rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => setSchedForm({ ...schedForm, scheduleMode: 'custom_times' })}
+                          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            schedForm.scheduleMode === 'custom_times'
+                              ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
                         >
-                          {INTERVAL_PRESETS.map((m) => (
-                            <option key={m} value={String(m)}>
-                              {formatIntervalLabel(m)}
-                            </option>
-                          ))}
-                          <option value="custom">Custom (mins)...</option>
-                        </select>
-                      ) : (
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            min={15}
-                            max={1440}
-                            value={schedForm.intervalMins}
-                            onChange={(e) => setSchedForm({ ...schedForm, intervalMins: e.target.value })}
-                            placeholder="Mins"
-                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
-                          />
+                          Custom Test Times
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSchedForm({ ...schedForm, scheduleMode: 'interval' })}
+                          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            schedForm.scheduleMode === 'interval'
+                              ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          Fixed Interval
+                        </button>
+                      </div>
+                    </div>
+
+                    {schedForm.scheduleMode === 'custom_times' ? (
+                      <div className="mt-4 space-y-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex items-center gap-2">
+                            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                              Tests / Day:
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={48}
+                              value={schedForm.customTimes.length}
+                              onChange={(e) =>
+                                setSchedForm({
+                                  ...schedForm,
+                                  customTimes: adjustTimeSlotsCount(schedForm.customTimes, Number(e.target.value)),
+                                })
+                              }
+                              className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={() =>
                               setSchedForm({
                                 ...schedForm,
-                                customIntervalMode: false,
-                                intervalMins: INTERVAL_PRESETS.includes(Number(schedForm.intervalMins))
-                                  ? schedForm.intervalMins
-                                  : '120',
+                                customTimes: adjustTimeSlotsCount(
+                                  schedForm.customTimes,
+                                  schedForm.customTimes.length + 1
+                                ),
                               })
                             }
-                            className="rounded-lg border border-slate-300 px-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
-                            title="Back to presets"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <Plus className="h-3.5 w-3.5" />
+                            Add Test Time
                           </button>
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            TZ: {schedForm.timezone}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  </div>
 
-                  {/* Live Daily Schedule Preview */}
-                  <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs dark:border-blue-900/50 dark:bg-blue-950/30">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-blue-900 dark:text-blue-200">
-                        Daily Auto-Generation Times ({previewDailySlots.length} test(s)/day ·{' '}
-                        {formatIntervalLabel(schedIntervalNum)})
-                      </span>
-                      <span className="font-mono text-[11px] text-blue-700 dark:text-blue-300">
-                        TZ: {schedForm.timezone} ·{' '}
-                        {schedForm.expireTime === '00:00'
-                          ? 'No tests after 12:00 AM Midnight'
-                          : `Stops after ${schedForm.expireTime}`}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
-                      {previewDailySlots.join(' → ')} →{' '}
-                      <span className="font-semibold text-blue-800 dark:text-blue-300">
-                        Resumes next day at {previewDailySlots[0]}
-                      </span>
-                    </p>
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                          {schedForm.customTimes.map((timeVal, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                  Test #{idx + 1} Live Time
+                                </span>
+                                <div className="mt-0.5 flex items-center gap-2">
+                                  <input
+                                    type="time"
+                                    required
+                                    value={timeVal}
+                                    onChange={(e) => {
+                                      const next = [...schedForm.customTimes];
+                                      next[idx] = e.target.value;
+                                      setSchedForm({ ...schedForm, customTimes: next });
+                                    }}
+                                    className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                                  />
+                                  <span className="shrink-0 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                                    {formatHHMM12(timeVal)}
+                                  </span>
+                                </div>
+                              </div>
+                              {schedForm.customTimes.length > 1 && (
+                                <button
+                                  type="button"
+                                  title="Remove slot"
+                                  onClick={() =>
+                                    setSchedForm({
+                                      ...schedForm,
+                                      customTimes: schedForm.customTimes.filter((_, i) => i !== idx),
+                                    })
+                                  }
+                                  className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs dark:border-blue-900/50 dark:bg-blue-950/30">
+                          <span className="font-semibold text-blue-900 dark:text-blue-200">
+                            Daily Schedule Summary ({Array.from(new Set(schedForm.customTimes.filter(Boolean))).length} test(s)/day):{' '}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                            {Array.from(new Set(schedForm.customTimes.filter(Boolean)))
+                              .sort()
+                              .map(formatHHMM12)
+                              .join(' • ')}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-4 space-y-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold">Start Time</label>
+                            <input
+                              type="time"
+                              value={schedForm.startTime}
+                              onChange={(e) => setSchedForm({ ...schedForm, startTime: e.target.value })}
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold">No Test After</label>
+                            <input
+                              type="time"
+                              title="Daily cutoff time (00:00 = 12:00 AM Midnight)"
+                              value={schedForm.expireTime}
+                              onChange={(e) => setSchedForm({ ...schedForm, expireTime: e.target.value })}
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold">Next Test Interval</label>
+                            {!schedForm.customIntervalMode ? (
+                              <select
+                                value={
+                                  INTERVAL_PRESETS.includes(Number(schedForm.intervalMins))
+                                    ? schedForm.intervalMins
+                                    : 'custom'
+                                }
+                                onChange={(e) => {
+                                  if (e.target.value === 'custom') {
+                                    setSchedForm({ ...schedForm, customIntervalMode: true });
+                                  } else {
+                                    setSchedForm({
+                                      ...schedForm,
+                                      intervalMins: e.target.value,
+                                      customIntervalMode: false,
+                                    });
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                              >
+                                {INTERVAL_PRESETS.map((m) => (
+                                  <option key={m} value={String(m)}>
+                                    {formatIntervalLabel(m)}
+                                  </option>
+                                ))}
+                                <option value="custom">Custom (mins)...</option>
+                              </select>
+                            ) : (
+                              <div className="flex gap-1">
+                                <input
+                                  type="number"
+                                  min={15}
+                                  max={1440}
+                                  value={schedForm.intervalMins}
+                                  onChange={(e) => setSchedForm({ ...schedForm, intervalMins: e.target.value })}
+                                  placeholder="Mins"
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSchedForm({
+                                      ...schedForm,
+                                      customIntervalMode: false,
+                                      intervalMins: INTERVAL_PRESETS.includes(Number(schedForm.intervalMins))
+                                        ? schedForm.intervalMins
+                                        : '120',
+                                    })
+                                  }
+                                  className="rounded-lg border border-slate-300 px-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                                  title="Back to presets"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs dark:border-blue-900/50 dark:bg-blue-950/30">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-blue-900 dark:text-blue-200">
+                              Daily Auto-Generation Times ({previewDailySlots.length} test(s)/day ·{' '}
+                              {formatIntervalLabel(schedIntervalNum)})
+                            </span>
+                            <span className="font-mono text-[11px] text-blue-700 dark:text-blue-300">
+                              TZ: {schedForm.timezone} ·{' '}
+                              {schedForm.expireTime === '00:00'
+                                ? 'No tests after 12:00 AM Midnight'
+                                : `Stops after ${schedForm.expireTime}`}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
+                            {previewDailySlots.join(' → ')} →{' '}
+                            <span className="font-semibold text-blue-800 dark:text-blue-300">
+                              Resumes next day at {previewDailySlots[0]}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <button
@@ -1145,7 +1498,7 @@ function triggerAeoScheduler() {
                     className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:w-auto"
                   >
                     <Plus className="h-4 w-4" />
-                    Save & Arm Topic-Wise Schedule
+                    Save &amp; Arm Topic-Wise Schedule
                   </button>
                 </form>
 
@@ -1162,8 +1515,14 @@ function triggerAeoScheduler() {
                     const currentIdx = sc.current_topic_index % totalTopics;
                     const upcomingTopic = topicsArr[currentIdx] || sc.subject;
                     const intervalVal = sc.interval_mins || 120;
+                    const customTimes = parseCustomTimesJson(sc.custom_times_json);
                     const cutoffDisplay =
                       sc.expire_time === '00:00' ? '12:00 AM Cutoff' : `Until ${sc.expire_time}`;
+                    const timingBadge =
+                      customTimes.length > 0
+                        ? `${customTimes.length} test(s)/day (${customTimes.map(formatHHMM12).join(', ')})`
+                        : `${formatIntervalLabel(intervalVal)} (${sc.start_time} · ${cutoffDisplay})`;
+                    const isEditingThis = editingScheduleId === sc.id;
 
                     return (
                       <div
@@ -1173,8 +1532,9 @@ function triggerAeoScheduler() {
                         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
-                              {sc.class_name} · {sc.subject} · {formatIntervalLabel(intervalVal)} ({sc.start_time} ·{' '}
-                              {cutoffDisplay}) · Topic {currentIdx + 1} of {totalTopics}
+                              {sc.class_name}
+                              {sc.board ? ` (${sc.board})` : ''} · {sc.subject} · {timingBadge} · Topic {currentIdx + 1}{' '}
+                              of {totalTopics}
                             </p>
                             <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
                               {sc.title}
@@ -1192,27 +1552,42 @@ function triggerAeoScheduler() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
-                            <select
-                              title="Next Test Interval"
-                              value={String(intervalVal)}
-                              onChange={(e) =>
-                                void handlePatchSchedule(
-                                  sc.id,
-                                  { interval_mins: Number(e.target.value) },
-                                  `Updated "${sc.title}" interval to ${formatIntervalLabel(Number(e.target.value))}.`
-                                )
-                              }
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditSchedule(sc)}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                isEditingThis
+                                  ? 'border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+                                  : 'border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200'
+                              }`}
                             >
-                              {!INTERVAL_PRESETS.includes(intervalVal) && (
-                                <option value={String(intervalVal)}>{formatIntervalLabel(intervalVal)}</option>
-                              )}
-                              {INTERVAL_PRESETS.map((m) => (
-                                <option key={m} value={String(m)}>
-                                  {formatIntervalLabel(m)}
-                                </option>
-                              ))}
-                            </select>
+                              <Pencil className="h-3.5 w-3.5" />
+                              {isEditingThis ? 'Close Edit' : 'Edit Time & Details'}
+                            </button>
+
+                            {customTimes.length === 0 && (
+                              <select
+                                title="Next Test Interval"
+                                value={String(intervalVal)}
+                                onChange={(e) =>
+                                  void handlePatchSchedule(
+                                    sc.id,
+                                    { interval_mins: Number(e.target.value) },
+                                    `Updated "${sc.title}" interval to ${formatIntervalLabel(Number(e.target.value))}.`
+                                  )
+                                }
+                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                              >
+                                {!INTERVAL_PRESETS.includes(intervalVal) && (
+                                  <option value={String(intervalVal)}>{formatIntervalLabel(intervalVal)}</option>
+                                )}
+                                {INTERVAL_PRESETS.map((m) => (
+                                  <option key={m} value={String(m)}>
+                                    {formatIntervalLabel(m)}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
 
                             <select
                               title="Topics per Test"
@@ -1295,6 +1670,354 @@ function triggerAeoScheduler() {
                             </button>
                           </div>
                         </div>
+
+                        {isEditingThis && (
+                          <form
+                            onSubmit={(e) => void handleSaveScheduleEdit(e, sc.id)}
+                            className="mt-4 space-y-4 rounded-xl border border-blue-200 bg-blue-50/40 p-4 dark:border-blue-900/60 dark:bg-slate-950/70"
+                          >
+                            <div className="flex items-center justify-between">
+                              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-800 dark:text-blue-300">
+                                <Clock className="h-3.5 w-3.5" />
+                                Edit Schedule Settings &amp; Live Timings
+                              </h4>
+                              <button
+                                type="button"
+                                onClick={() => setEditingScheduleId(null)}
+                                className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Test / Series Name</label>
+                                <input
+                                  type="text"
+                                  required
+                                  value={editForm.title}
+                                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Class / Exam</label>
+                                <select
+                                  value={editForm.classId}
+                                  onChange={(e) => setEditForm({ ...editForm, classId: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                >
+                                  {classes.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Or New Class/Exam</label>
+                                <input
+                                  type="text"
+                                  value={editForm.customClassName}
+                                  onChange={(e) => setEditForm({ ...editForm, customClassName: e.target.value })}
+                                  placeholder="Optional"
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Subject</label>
+                                <SubjectSelector
+                                  value={editForm.subject}
+                                  onChange={(val) => setEditForm({ ...editForm, subject: val })}
+                                />
+                              </div>
+                            </div>
+
+                            {isSchoolClass7To12Selected(classes, editForm.classId, editForm.customClassName) && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 dark:border-blue-900/50 dark:bg-slate-900">
+                                <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                                  Education Board (Class 7–12)
+                                </span>
+                                <select
+                                  value={editForm.board}
+                                  onChange={(e) => setEditForm({ ...editForm, board: e.target.value })}
+                                  className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold dark:border-blue-800 dark:bg-slate-950"
+                                >
+                                  <option value="">All / General Board</option>
+                                  {BOARD_OPTIONS.map((b) => (
+                                    <option key={b} value={b}>
+                                      {b} Board
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Topic-Wise Syllabus</label>
+                                <textarea
+                                  required
+                                  rows={3}
+                                  value={editForm.syllabus}
+                                  onChange={(e) => setEditForm({ ...editForm, syllabus: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">PYQ / Notes (Optional)</label>
+                                <textarea
+                                  rows={3}
+                                  value={editForm.pyqReference}
+                                  onChange={(e) => setEditForm({ ...editForm, pyqReference: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Difficulty</label>
+                                <select
+                                  value={editForm.difficulty}
+                                  onChange={(e) => setEditForm({ ...editForm, difficulty: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                                >
+                                  {DIFFICULTY_OPTIONS.map((d) => (
+                                    <option key={d} value={d}>
+                                      {d}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Topics / Test</label>
+                                <select
+                                  value={editForm.topicsPerTest}
+                                  onChange={(e) => setEditForm({ ...editForm, topicsPerTest: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                                >
+                                  {TOPIC_COUNT_OPTIONS.map((n) => (
+                                    <option key={n} value={String(n)}>
+                                      {n === 100 ? '100 Topics' : `${n} Topic${n > 1 ? 's' : ''}`}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">MCQs / Test</label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={100}
+                                  value={editForm.questionCount}
+                                  onChange={(e) => setEditForm({ ...editForm, questionCount: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">+ Marks</label>
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  value={editForm.marksPerQ}
+                                  onChange={(e) => setEditForm({ ...editForm, marksPerQ: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">- Neg</label>
+                                <input
+                                  type="number"
+                                  step="0.25"
+                                  value={editForm.negMarks}
+                                  onChange={(e) => setEditForm({ ...editForm, negMarks: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                              <div>
+                                <label className="mb-1 block text-xs font-semibold">Duration (m)</label>
+                                <input
+                                  type="number"
+                                  min={5}
+                                  value={editForm.durationMins}
+                                  onChange={(e) => setEditForm({ ...editForm, durationMins: e.target.value })}
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Edit Daily Live Times */}
+                            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                                  Edit Daily Live Times
+                                </span>
+                                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditForm({ ...editForm, scheduleMode: 'custom_times' })}
+                                    className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                                      editForm.scheduleMode === 'custom_times'
+                                        ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                                        : 'text-slate-600 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    Custom Test Times
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditForm({ ...editForm, scheduleMode: 'interval' })}
+                                    className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                                      editForm.scheduleMode === 'interval'
+                                        ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                                        : 'text-slate-600 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    Fixed Interval
+                                  </button>
+                                </div>
+                              </div>
+
+                              {editForm.scheduleMode === 'custom_times' ? (
+                                <div className="mt-3 space-y-2.5">
+                                  <div className="flex flex-wrap items-center gap-3">
+                                    <div className="flex items-center gap-2">
+                                      <label className="text-xs font-semibold">Tests / Day:</label>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={48}
+                                        value={editForm.customTimes.length}
+                                        onChange={(e) =>
+                                          setEditForm({
+                                            ...editForm,
+                                            customTimes: adjustTimeSlotsCount(
+                                              editForm.customTimes,
+                                              Number(e.target.value)
+                                            ),
+                                          })
+                                        }
+                                        className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditForm({
+                                          ...editForm,
+                                          customTimes: adjustTimeSlotsCount(
+                                            editForm.customTimes,
+                                            editForm.customTimes.length + 1
+                                          ),
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                                    >
+                                      <Plus className="h-3.5 w-3.5" />
+                                      Add Time
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                                    {editForm.customTimes.map((tVal, idx) => (
+                                      <div
+                                        key={idx}
+                                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+                                      >
+                                        <div className="min-w-0 flex-1">
+                                          <span className="block text-[10px] font-bold text-slate-500">
+                                            Test #{idx + 1}
+                                          </span>
+                                          <div className="flex items-center gap-1.5">
+                                            <input
+                                              type="time"
+                                              required
+                                              value={tVal}
+                                              onChange={(e) => {
+                                                const next = [...editForm.customTimes];
+                                                next[idx] = e.target.value;
+                                                setEditForm({ ...editForm, customTimes: next });
+                                              }}
+                                              className="w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                            />
+                                            <span className="shrink-0 font-mono text-[10px] font-semibold text-blue-700 dark:text-blue-400">
+                                              {formatHHMM12(tVal)}
+                                            </span>
+                                          </div>
+                                        </div>
+                                        {editForm.customTimes.length > 1 && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setEditForm({
+                                                ...editForm,
+                                                customTimes: editForm.customTimes.filter((_, i) => i !== idx),
+                                              })
+                                            }
+                                            className="p-1 text-slate-400 hover:text-red-600"
+                                          >
+                                            <X className="h-3.5 w-3.5" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                  <div>
+                                    <label className="mb-1 block text-xs font-semibold">Start Time</label>
+                                    <input
+                                      type="time"
+                                      value={editForm.startTime}
+                                      onChange={(e) => setEditForm({ ...editForm, startTime: e.target.value })}
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="mb-1 block text-xs font-semibold">No Test After</label>
+                                    <input
+                                      type="time"
+                                      value={editForm.expireTime}
+                                      onChange={(e) => setEditForm({ ...editForm, expireTime: e.target.value })}
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="mb-1 block text-xs font-semibold">Interval (mins)</label>
+                                    <input
+                                      type="number"
+                                      min={15}
+                                      max={1440}
+                                      value={editForm.intervalMins}
+                                      onChange={(e) => setEditForm({ ...editForm, intervalMins: e.target.value })}
+                                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="submit"
+                                disabled={savingEdit}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                {savingEdit ? 'Saving...' : 'Save Schedule Changes'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingScheduleId(null)}
+                                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
                       </div>
                     );
                   })}
@@ -1344,7 +2067,8 @@ function triggerAeoScheduler() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
-                                {t.class_name} · {t.subject} · {t.difficulty}
+                                {t.class_name}
+                                {t.board ? ` (${t.board})` : ''} · {t.subject} · {t.difficulty}
                               </p>
                               <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
                                 {t.title}
@@ -1408,7 +2132,8 @@ function triggerAeoScheduler() {
                               <td className="px-4 py-3">
                                 <p className="font-semibold text-slate-900 dark:text-white">{t.title}</p>
                                 <p className="text-xs text-slate-500">
-                                  {t.class_name} · {t.subject} · {t.covered_topics || t.source}
+                                  {t.class_name}
+                                  {t.board ? ` (${t.board})` : ''} · {t.subject} · {t.covered_topics || t.source}
                                 </p>
                                 {t.next_topic_info && (
                                   <p className="mt-0.5 text-[11px] text-blue-700 dark:text-blue-400">
@@ -1491,6 +2216,25 @@ function triggerAeoScheduler() {
                         onChange={(val) => setOneOffForm({ ...oneOffForm, subject: val })}
                       />
                     </div>
+                    {isSchoolClass7To12Selected(classes, oneOffForm.classId, oneOffForm.customClassName) && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 dark:border-blue-900/50 dark:bg-blue-950/20">
+                        <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                          Education Board (Class 7–12)
+                        </span>
+                        <select
+                          value={oneOffForm.board}
+                          onChange={(e) => setOneOffForm({ ...oneOffForm, board: e.target.value })}
+                          className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold dark:border-blue-800 dark:bg-slate-950 sm:w-52"
+                        >
+                          <option value="">All / General Board</option>
+                          {BOARD_OPTIONS.map((b) => (
+                            <option key={b} value={b}>
+                              {b} Board
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <textarea
                       required
                       rows={5}
@@ -1619,6 +2363,25 @@ function triggerAeoScheduler() {
                         onChange={(val) => setJsonForm({ ...jsonForm, subject: val })}
                       />
                     </div>
+                    {isSchoolClass7To12Selected(classes, jsonForm.classId, jsonForm.customClassName) && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 dark:border-blue-900/50 dark:bg-blue-950/20">
+                        <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                          Education Board (Class 7–12)
+                        </span>
+                        <select
+                          value={jsonForm.board}
+                          onChange={(e) => setJsonForm({ ...jsonForm, board: e.target.value })}
+                          className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold dark:border-blue-800 dark:bg-slate-950 sm:w-52"
+                        >
+                          <option value="">All / General Board</option>
+                          {BOARD_OPTIONS.map((b) => (
+                            <option key={b} value={b}>
+                              {b} Board
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <textarea
                       required
                       rows={7}

@@ -32,6 +32,7 @@ import {
   executeScheduleNow,
   getTestLeaderboard,
   gradeAttemptOnServer,
+  normalizeCustomTimes,
   runSchedulerTick,
   startScheduler,
 } from './server/scheduler.ts';
@@ -129,6 +130,16 @@ function resolveOrCreateClass(classIdInput: unknown, classNameInput: unknown): {
   }
 
   return null;
+}
+
+function isSchoolClass7To12Name(className: string): boolean {
+  return /\bclass\s*(?:7|8|9|10|11|12)\b/i.test(className) || /\b(?:7th|8th|9th|10th|11th|12th)\b/i.test(className);
+}
+
+function sanitizeBoardForClass(className: string, rawBoard: unknown): string {
+  if (!isSchoolClass7To12Name(className)) return '';
+  const b = String(rawBoard || '').trim().toUpperCase();
+  return b === 'CBSE' || b === 'ICSE' || b === 'JAC' ? b : '';
 }
 
 // ---------- PUBLIC ENDPOINTS ----------
@@ -378,7 +389,7 @@ app.get('/api/student/dashboard', requireStudent, (req: AuthedRequest, res) => {
 
   const tests = db
     .prepare(`
-      SELECT t.id, t.class_id, t.subject, t.title, t.difficulty, t.covered_topics, t.next_topic_info, t.never_expire,
+      SELECT t.id, t.class_id, t.board, t.subject, t.title, t.difficulty, t.covered_topics, t.next_topic_info, t.never_expire,
              t.total_q, t.marks_per_q, t.neg_marks, t.duration_mins, t.starts_at, t.expires_at, t.status,
              t.review_published, t.source, t.created_at,
              a.id as attempt_id, a.status as attempt_status, a.score as attempt_score,
@@ -403,8 +414,8 @@ app.get('/api/student/dashboard', requireStudent, (req: AuthedRequest, res) => {
 
   const upcomingSchedules = db
     .prepare(`
-      SELECT id, title, subject, difficulty, question_count, duration_mins, frequency_per_day,
-             interval_mins, start_time, expire_time, timezone,
+      SELECT id, title, board, subject, difficulty, question_count, duration_mins, frequency_per_day,
+             interval_mins, start_time, expire_time, custom_times_json, timezone,
              topics_per_test, current_topic_index, topics_json, next_run_at, is_active
       FROM schedules
       WHERE class_id = ? AND is_active = 1
@@ -1256,13 +1267,26 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
   const syllabus = String(b.syllabus || '').trim();
   const pyqReference = String(b.pyqReference || '').trim();
   const difficulty = String(b.difficulty || 'PYQ').trim().toUpperCase();
-  const questionCount = Math.max(1, Math.min(100, Number(b.questionCount || 50)));
+  const questionCount = Math.max(1, Math.min(100, Number(b.questionCount || 25)));
   const topicsPerTest = Math.max(1, Math.min(100, Number(b.topicsPerTest || 1)));
   const marksPerQ = Number(b.marksPerQ ?? 4);
   const negMarks = Number(b.negMarks ?? 1);
   const durationMins = Math.max(5, Number(b.durationMins || 45));
-  const startTime = String(b.startTime || '09:00').trim() || '09:00';
-  const expireTime = String(b.expireTime || '00:00').trim() || '00:00';
+  const scheduleMode = String(b.scheduleMode || '').trim() === 'custom_times' ? 'custom_times' : 'interval';
+  const rawCustomTimes = normalizeCustomTimes(b.customTimes);
+  const useCustomTimes = scheduleMode === 'custom_times' || (String(b.scheduleMode || '').trim() !== 'interval' && rawCustomTimes.length > 0);
+
+  if (useCustomTimes && rawCustomTimes.length === 0) {
+    res.status(400).json({ error: 'Please add at least 1 valid daily test time (e.g. 17:00).' });
+    return;
+  }
+
+  const startTime = useCustomTimes
+    ? rawCustomTimes[0]
+    : String(b.startTime || '09:00').trim() || '09:00';
+  const expireTime = useCustomTimes
+    ? rawCustomTimes[rawCustomTimes.length - 1]
+    : String(b.expireTime || '00:00').trim() || '00:00';
   const intervalMins = Math.max(15, Math.min(1440, Math.round(Number(b.intervalMins || 120))));
   const timezone = String(b.timezone || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
 
@@ -1271,6 +1295,9 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
     return;
   }
 
+  const board = sanitizeBoardForClass(resolvedClass.name, b.board);
+  const customTimes = useCustomTimes ? rawCustomTimes : [];
+  const customTimesJson = JSON.stringify(customTimes);
   const parsedTopics = parseSyllabusTopics(syllabus);
   const topicsList = parsedTopics.length > 0 ? parsedTopics : [subject];
   const { nextRunAt, dailySlotsCount } = computeNextRunIso(
@@ -1278,20 +1305,22 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
     expireTime,
     intervalMins,
     timezone,
-    10
+    10,
+    customTimes
   );
 
   const info = db
     .prepare(`
       INSERT INTO schedules (
-        title, class_id, subject, syllabus, topics_json, topics_per_test, current_topic_index,
+        title, class_id, board, subject, syllabus, topics_json, topics_per_test, current_topic_index,
         pyq_reference, difficulty, question_count, marks_per_q, neg_marks, duration_mins,
-        start_time, expire_time, frequency_per_day, interval_mins, timezone, is_active, next_run_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        start_time, expire_time, frequency_per_day, interval_mins, custom_times_json, timezone, is_active, next_run_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     `)
     .run(
       title,
       resolvedClass.id,
+      board,
       subject,
       syllabus,
       JSON.stringify(topicsList),
@@ -1306,26 +1335,27 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
       expireTime,
       dailySlotsCount,
       intervalMins,
+      customTimesJson,
       timezone,
       nextRunAt,
       new Date().toISOString()
     );
 
-  const intervalLabel =
-    intervalMins >= 60 && intervalMins % 60 === 0
-      ? `Every ${intervalMins / 60} hr(s)`
-      : `Every ${intervalMins} min(s)`;
+  const timingLabel = useCustomTimes
+    ? `Daily at ${customTimes.join(', ')} (${dailySlotsCount} test/day)`
+    : `${intervalMins >= 60 && intervalMins % 60 === 0 ? `Every ${intervalMins / 60} hr(s)` : `Every ${intervalMins} min(s)`} (${startTime}–${expireTime}, ${dailySlotsCount} slots/day)`;
 
   logAutomation(
     'Automation Schedule Created',
     'info',
-    `"${title}" (${resolvedClass.name} · ${subject}) armed: ${topicsList.length} topics, ${topicsPerTest} topic(s)/test, ${questionCount} MCQs, ${difficulty}, ${intervalLabel} (${startTime}–${expireTime}, ${dailySlotsCount} slots/day)`,
+    `"${title}" (${resolvedClass.name}${board ? ` · ${board}` : ''} · ${subject}) armed: ${topicsList.length} topics, ${topicsPerTest} topic(s)/test, ${questionCount} MCQs, ${difficulty}, ${timingLabel}`,
     Number(info.lastInsertRowid)
   );
   res.json({
     id: Number(info.lastInsertRowid),
     topicCount: topicsList.length,
     classId: resolvedClass.id,
+    board,
     nextRunAt,
     dailySlotsCount,
   });
@@ -1333,49 +1363,173 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
 
 app.patch('/api/admin/schedules/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
+  const existing = db
+    .prepare(`
+      SELECT sc.*, c.name as class_name
+      FROM schedules sc
+      JOIN classes c ON c.id = sc.class_id
+      WHERE sc.id = ?
+    `)
+    .get(id) as
+    | {
+        id: number;
+        class_id: number;
+        class_name: string;
+        board: string;
+        current_topic_index: number;
+        start_time: string;
+        expire_time: string;
+        interval_mins: number;
+        custom_times_json: string;
+        timezone: string;
+      }
+    | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Schedule not found.' });
+    return;
+  }
+
   const b = req.body as Record<string, unknown>;
   let timingChanged = false;
+  let effectiveClassName = existing.class_name;
+
+  if (typeof b.title === 'string' && b.title.trim()) {
+    db.prepare('UPDATE schedules SET title = ? WHERE id = ?').run(b.title.trim(), id);
+  }
+
+  if (b.classId !== undefined || (typeof b.customClassName === 'string' && b.customClassName.trim())) {
+    const resolvedClass = resolveOrCreateClass(b.classId ?? existing.class_id, b.customClassName);
+    if (resolvedClass) {
+      db.prepare('UPDATE schedules SET class_id = ? WHERE id = ?').run(resolvedClass.id, id);
+      effectiveClassName = resolvedClass.name;
+      if (!isSchoolClass7To12Name(effectiveClassName)) {
+        db.prepare("UPDATE schedules SET board = '' WHERE id = ?").run(id);
+      }
+    }
+  }
+
+  if (b.board !== undefined) {
+    const sanitizedBoard = sanitizeBoardForClass(effectiveClassName, b.board);
+    db.prepare('UPDATE schedules SET board = ? WHERE id = ?').run(sanitizedBoard, id);
+  }
+
+  if (typeof b.subject === 'string' && b.subject.trim()) {
+    db.prepare('UPDATE schedules SET subject = ? WHERE id = ?').run(b.subject.trim(), id);
+  }
+
+  if (typeof b.syllabus === 'string' && b.syllabus.trim()) {
+    const syl = b.syllabus.trim();
+    const parsedTopics = parseSyllabusTopics(syl);
+    const topicsList = parsedTopics.length > 0 ? parsedTopics : ['General'];
+    const clampedIdx = existing.current_topic_index % topicsList.length;
+    db.prepare('UPDATE schedules SET syllabus = ?, topics_json = ?, current_topic_index = ? WHERE id = ?').run(
+      syl,
+      JSON.stringify(topicsList),
+      clampedIdx,
+      id
+    );
+  }
+
+  if (b.pyqReference !== undefined) {
+    db.prepare('UPDATE schedules SET pyq_reference = ? WHERE id = ?').run(String(b.pyqReference || '').trim(), id);
+  }
 
   if (typeof b.is_active === 'boolean') {
     db.prepare('UPDATE schedules SET is_active = ? WHERE id = ?').run(b.is_active ? 1 : 0, id);
   }
-  if (b.topics_per_test !== undefined) {
-    const tpt = Math.max(1, Math.min(100, Number(b.topics_per_test)));
+
+  const topicsPerTestRaw = b.topicsPerTest ?? b.topics_per_test;
+  if (topicsPerTestRaw !== undefined) {
+    const tpt = Math.max(1, Math.min(100, Number(topicsPerTestRaw)));
     db.prepare('UPDATE schedules SET topics_per_test = ? WHERE id = ?').run(tpt, id);
   }
+
   if (typeof b.difficulty === 'string' && b.difficulty.trim()) {
     db.prepare('UPDATE schedules SET difficulty = ? WHERE id = ?').run(b.difficulty.trim().toUpperCase(), id);
   }
-  if (b.question_count !== undefined) {
-    const qc = Math.max(1, Math.min(100, Number(b.question_count)));
+
+  const questionCountRaw = b.questionCount ?? b.question_count;
+  if (questionCountRaw !== undefined) {
+    const qc = Math.max(1, Math.min(100, Number(questionCountRaw)));
     db.prepare('UPDATE schedules SET question_count = ? WHERE id = ?').run(qc, id);
   }
-  if (b.interval_mins !== undefined) {
-    const im = Math.max(15, Math.min(1440, Math.round(Number(b.interval_mins))));
+
+  const marksPerQRaw = b.marksPerQ ?? b.marks_per_q;
+  if (marksPerQRaw !== undefined) {
+    db.prepare('UPDATE schedules SET marks_per_q = ? WHERE id = ?').run(Number(marksPerQRaw), id);
+  }
+
+  const negMarksRaw = b.negMarks ?? b.neg_marks;
+  if (negMarksRaw !== undefined) {
+    db.prepare('UPDATE schedules SET neg_marks = ? WHERE id = ?').run(Number(negMarksRaw), id);
+  }
+
+  const durationMinsRaw = b.durationMins ?? b.duration_mins;
+  if (durationMinsRaw !== undefined) {
+    const dm = Math.max(5, Number(durationMinsRaw));
+    db.prepare('UPDATE schedules SET duration_mins = ? WHERE id = ?').run(dm, id);
+  }
+
+  if (b.scheduleMode === 'interval') {
+    db.prepare("UPDATE schedules SET custom_times_json = '[]' WHERE id = ?").run(id);
+    timingChanged = true;
+  } else if (b.customTimes !== undefined || b.scheduleMode === 'custom_times') {
+    const normalizedTimes = normalizeCustomTimes(b.customTimes);
+    if (normalizedTimes.length === 0) {
+      res.status(400).json({ error: 'Please add at least 1 valid daily test time (e.g. 17:00).' });
+      return;
+    }
+    db.prepare('UPDATE schedules SET custom_times_json = ?, start_time = ?, expire_time = ? WHERE id = ?').run(
+      JSON.stringify(normalizedTimes),
+      normalizedTimes[0],
+      normalizedTimes[normalizedTimes.length - 1],
+      id
+    );
+    timingChanged = true;
+  }
+
+  const intervalRaw = b.intervalMins ?? b.interval_mins;
+  if (intervalRaw !== undefined) {
+    const im = Math.max(15, Math.min(1440, Math.round(Number(intervalRaw))));
     db.prepare('UPDATE schedules SET interval_mins = ? WHERE id = ?').run(im, id);
     timingChanged = true;
   }
-  if (typeof b.start_time === 'string' && b.start_time.trim()) {
-    db.prepare('UPDATE schedules SET start_time = ? WHERE id = ?').run(b.start_time.trim(), id);
+
+  const startTimeRaw = b.startTime ?? b.start_time;
+  if (typeof startTimeRaw === 'string' && startTimeRaw.trim() && b.scheduleMode !== 'custom_times') {
+    db.prepare('UPDATE schedules SET start_time = ? WHERE id = ?').run(startTimeRaw.trim(), id);
     timingChanged = true;
   }
-  if (typeof b.expire_time === 'string' && b.expire_time.trim()) {
-    db.prepare('UPDATE schedules SET expire_time = ? WHERE id = ?').run(b.expire_time.trim(), id);
+
+  const expireTimeRaw = b.expireTime ?? b.expire_time;
+  if (typeof expireTimeRaw === 'string' && expireTimeRaw.trim() && b.scheduleMode !== 'custom_times') {
+    db.prepare('UPDATE schedules SET expire_time = ? WHERE id = ?').run(expireTimeRaw.trim(), id);
     timingChanged = true;
   }
+
   if (typeof b.timezone === 'string' && b.timezone.trim()) {
     db.prepare('UPDATE schedules SET timezone = ? WHERE id = ?').run(b.timezone.trim(), id);
     timingChanged = true;
   }
+
   if (b.reset_topic_index === true) {
     db.prepare('UPDATE schedules SET current_topic_index = 0 WHERE id = ?').run(id);
   }
 
+  let updatedNextRunAt: string | undefined;
+  let updatedDailySlotsCount: number | undefined;
   if (timingChanged) {
     const row = db
-      .prepare('SELECT start_time, expire_time, interval_mins, timezone FROM schedules WHERE id = ?')
+      .prepare('SELECT start_time, expire_time, interval_mins, custom_times_json, timezone FROM schedules WHERE id = ?')
       .get(id) as
-      | { start_time: string; expire_time: string; interval_mins: number; timezone: string }
+      | {
+          start_time: string;
+          expire_time: string;
+          interval_mins: number;
+          custom_times_json: string;
+          timezone: string;
+        }
       | undefined;
     if (row) {
       const { nextRunAt, dailySlotsCount } = computeNextRunIso(
@@ -1383,9 +1537,12 @@ app.patch('/api/admin/schedules/:id', requireAdmin, (req, res) => {
         row.expire_time,
         row.interval_mins,
         row.timezone || 'Asia/Kolkata',
-        10
+        10,
+        row.custom_times_json
       );
-      db.prepare('UPDATE schedules SET next_run_at = ?, frequency_per_day = ? WHERE id = ?').run(
+      updatedNextRunAt = nextRunAt;
+      updatedDailySlotsCount = dailySlotsCount;
+      db.prepare("UPDATE schedules SET next_run_at = ?, frequency_per_day = ?, last_error = '' WHERE id = ?").run(
         nextRunAt,
         dailySlotsCount,
         id
@@ -1393,7 +1550,7 @@ app.patch('/api/admin/schedules/:id', requireAdmin, (req, res) => {
     }
   }
 
-  res.json({ ok: true });
+  res.json({ ok: true, nextRunAt: updatedNextRunAt, dailySlotsCount: updatedDailySlotsCount });
 });
 
 app.delete('/api/admin/schedules/:id', requireAdmin, (req, res) => {
@@ -1465,9 +1622,11 @@ app.post('/api/admin/tests/generate-ai', requireAdmin, async (req, res) => {
           : `${remainingTopics.length} Topics (${remainingTopics[0]} ... ${remainingTopics[remainingTopics.length - 1]})`
         : '';
 
+    const board = sanitizeBoardForClass(resolvedClass.name, b.board);
     const questions = await generateTestWithGemini({
       classId: resolvedClass.id,
       className: resolvedClass.name,
+      board,
       subject,
       title,
       syllabus,
@@ -1480,6 +1639,7 @@ app.post('/api/admin/tests/generate-ai', requireAdmin, async (req, res) => {
     const testId = persistGeneratedTest({
       scheduleId: null,
       classId: resolvedClass.id,
+      board,
       subject,
       title,
       difficulty,
@@ -1553,9 +1713,11 @@ app.post('/api/admin/tests/import-json', requireAdmin, async (req, res) => {
       };
     });
 
+    const board = sanitizeBoardForClass(resolvedClass.name, b.board);
     const testId = persistGeneratedTest({
       scheduleId: null,
       classId: resolvedClass.id,
+      board,
       subject,
       title,
       difficulty: 'CUSTOM',

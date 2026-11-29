@@ -348,19 +348,74 @@ export function parseDailySlotMinutes(
   return { startMins, endLimitMins, intervalMins, slotMinutes };
 }
 
+export function normalizeCustomTimes(raw: unknown): string[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (Array.isArray(parsed)) list = parsed;
+      } catch {
+        list = [];
+      }
+    } else if (trimmed) {
+      list = trimmed.split(',');
+    }
+  }
+
+  const seen = new Set<number>();
+  for (const item of list) {
+    const m = String(item || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) continue;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (!Number.isInteger(h) || !Number.isInteger(min) || h < 0 || h > 23 || min < 0 || min > 59) {
+      continue;
+    }
+    seen.add(h * 60 + min);
+  }
+
+  return Array.from(seen)
+    .sort((a, b) => a - b)
+    .slice(0, 48)
+    .map((totalMins) => {
+      const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+      const mm = String(totalMins % 60).padStart(2, '0');
+      return `${hh}:${mm}`;
+    });
+}
+
 export function computeNextRunIso(
   startTimeHHMM: string,
   cutoffTimeHHMM: string,
   intervalMinsRaw: number,
   timeZone = 'Asia/Kolkata',
-  minLeadSeconds = 60
+  minLeadSeconds = 60,
+  customTimesInput?: unknown
 ): {
   nextRunAt: string;
   intervalMins: number;
   dailySlotsCount: number;
 } {
   const safeTz = timeZone || 'Asia/Kolkata';
-  const { intervalMins, slotMinutes } = parseDailySlotMinutes(startTimeHHMM, cutoffTimeHHMM, intervalMinsRaw);
+  const customTimes = normalizeCustomTimes(customTimesInput);
+
+  let intervalMins = Math.max(15, Math.min(1440, Math.round(Number(intervalMinsRaw) || 120)));
+  let slotMinutes: number[];
+
+  if (customTimes.length > 0) {
+    slotMinutes = customTimes.map((t) => {
+      const [hh, mm] = t.split(':').map(Number);
+      return hh * 60 + mm;
+    });
+  } else {
+    const parsed = parseDailySlotMinutes(startTimeHHMM, cutoffTimeHHMM, intervalMinsRaw);
+    intervalMins = parsed.intervalMins;
+    slotMinutes = parsed.slotMinutes;
+  }
 
   const nowMs = Date.now();
   const minTargetMs = nowMs + minLeadSeconds * 1000;
@@ -426,6 +481,7 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
         title: string;
         class_id: number;
         class_name: string;
+        board?: string;
         subject: string;
         syllabus: string;
         topics_json: string;
@@ -441,6 +497,7 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
         expire_time: string;
         frequency_per_day: number;
         interval_mins: number;
+        custom_times_json?: string;
         timezone: string;
       }
     | undefined;
@@ -487,6 +544,7 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
   const generatedQuestions = await generateTestWithGemini({
     classId: schedule.class_id,
     className: schedule.class_name,
+    board: schedule.board || '',
     subject: schedule.subject,
     title: testTitle,
     syllabus: schedule.syllabus,
@@ -501,7 +559,8 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
     schedule.expire_time,
     schedule.interval_mins || 120,
     schedule.timezone || 'Asia/Kolkata',
-    90
+    90,
+    schedule.custom_times_json
   );
 
   const now = new Date();
@@ -510,6 +569,7 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
   const testId = persistGeneratedTest({
     scheduleId: schedule.id,
     classId: schedule.class_id,
+    board: schedule.board || '',
     subject: schedule.subject,
     title: testTitle,
     difficulty: schedule.difficulty,
