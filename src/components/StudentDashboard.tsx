@@ -17,6 +17,7 @@ import {
 import { apiRequest } from '../api';
 import { downloadStudentScorecardPdf } from '../utils/exports';
 import type {
+  ExamClass,
   LeaderboardEntry,
   NotificationItem,
   StudentProfile,
@@ -28,6 +29,7 @@ interface StudentDashboardProps {
   branding: string;
   token: string;
   student: StudentProfile;
+  initialClasses?: ExamClass[];
   onStartTest: (test: StudentTestSummary) => void;
   onOpenReview: (attemptId: number) => void;
   onUpdateStudent: (student: StudentProfile) => void;
@@ -39,6 +41,7 @@ export default function StudentDashboard({
   branding,
   token,
   student,
+  initialClasses = [],
   onStartTest,
   onOpenReview,
   onUpdateStudent,
@@ -49,6 +52,9 @@ export default function StudentDashboard({
   const [tests, setTests] = useState<StudentTestSummary[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [schedules, setSchedules] = useState<UpcomingScheduleInfo[]>([]);
+  const [availableClasses, setAvailableClasses] = useState<ExamClass[]>(initialClasses);
+  const [switchingClass, setSwitchingClass] = useState(false);
+  const [switchNotice, setSwitchNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [nowMs, setNowMs] = useState(Date.now());
@@ -65,10 +71,18 @@ export default function StudentDashboard({
         tests: StudentTestSummary[];
         notifications: NotificationItem[];
         upcomingSchedules: UpcomingScheduleInfo[];
+        classes?: ExamClass[];
+        student?: StudentProfile;
       }>('/api/student/dashboard', { token });
       setTests(data.tests);
       setNotifications(data.notifications);
       setSchedules(data.upcomingSchedules);
+      if (Array.isArray(data.classes) && data.classes.length > 0) {
+        setAvailableClasses(data.classes);
+      }
+      if (data.student && data.student.class_id !== student.class_id) {
+        onUpdateStudent(data.student);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
     } finally {
@@ -97,6 +111,30 @@ export default function StudentDashboard({
       onUpdateStudent({ ...student, email_alerts: nextVal ? 1 : 0 });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update preference.');
+    }
+  };
+
+  const handleClassChange = async (newClassIdStr: string) => {
+    const newClassId = Number(newClassIdStr);
+    if (!Number.isInteger(newClassId) || newClassId === student.class_id) return;
+    setError('');
+    setSwitchNotice('');
+    setSwitchingClass(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; student?: StudentProfile }>('/api/auth/preferences', {
+        method: 'PATCH',
+        token,
+        body: { classId: newClassId },
+      });
+      if (res.student) {
+        onUpdateStudent(res.student);
+        setSwitchNotice(`Exam / Class switched to ${res.student.class_name}.`);
+      }
+      await loadDashboard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to switch exam track.');
+    } finally {
+      setSwitchingClass(false);
     }
   };
 
@@ -230,6 +268,30 @@ export default function StudentDashboard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          {availableClasses.length > 0 && (
+            <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 dark:border-slate-700 dark:bg-slate-800">
+              <label
+                htmlFor="student-exam-track-select"
+                className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 whitespace-nowrap"
+              >
+                Exam:
+              </label>
+              <select
+                id="student-exam-track-select"
+                value={student.class_id}
+                disabled={switchingClass}
+                onChange={(e) => void handleClassChange(e.target.value)}
+                className="bg-transparent text-xs font-bold text-slate-900 outline-none dark:text-white disabled:opacity-60"
+              >
+                {availableClasses.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={toggleEmailAlerts}
@@ -253,6 +315,13 @@ export default function StudentDashboard({
           </button>
         </div>
       </div>
+
+      {switchNotice && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{switchNotice}</span>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">

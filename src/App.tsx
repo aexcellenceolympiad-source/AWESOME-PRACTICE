@@ -378,6 +378,7 @@ export default function App() {
           branding={branding}
           token={studentToken}
           student={student}
+          initialClasses={classes}
           onStartTest={(test) => setRoute({ view: 'exam', test })}
           onOpenReview={(attemptId) => setRoute({ view: 'review', attemptId })}
           onUpdateStudent={(updated) => {

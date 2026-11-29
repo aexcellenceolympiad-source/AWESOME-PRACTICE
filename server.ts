@@ -327,9 +327,34 @@ app.get('/api/auth/me', requireStudent, (req: AuthedRequest, res) => {
 });
 
 app.patch('/api/auth/preferences', requireStudent, (req: AuthedRequest, res) => {
-  const emailAlerts = req.body?.emailAlerts ? 1 : 0;
-  db.prepare('UPDATE students SET email_alerts = ? WHERE id = ?').run(emailAlerts, req.auth?.studentId);
-  res.json({ ok: true, emailAlerts: emailAlerts === 1 });
+  const studentId = req.auth!.studentId!;
+  const body = (req.body || {}) as { emailAlerts?: unknown; classId?: unknown };
+
+  if (body.emailAlerts !== undefined) {
+    const emailAlerts = body.emailAlerts ? 1 : 0;
+    db.prepare('UPDATE students SET email_alerts = ? WHERE id = ?').run(emailAlerts, studentId);
+  }
+
+  if (body.classId !== undefined) {
+    const classId = Number(body.classId);
+    if (!Number.isInteger(classId) || classId <= 0) {
+      res.status(400).json({ error: 'Invalid class / exam track selected.' });
+      return;
+    }
+    const cls = db.prepare('SELECT id FROM classes WHERE id = ? AND is_active = 1').get(classId);
+    if (!cls) {
+      res.status(400).json({ error: 'Selected class / exam track is not available.' });
+      return;
+    }
+    db.prepare('UPDATE students SET class_id = ? WHERE id = ?').run(classId, studentId);
+  }
+
+  const updated = getPublicStudentProfile(studentId) as { email_alerts?: number } | undefined;
+  res.json({
+    ok: true,
+    emailAlerts: updated?.email_alerts === 1,
+    student: updated,
+  });
 });
 
 // ---------- STUDENT DASHBOARD, EXAM, LEADERBOARD & REVIEW ----------
@@ -386,10 +411,16 @@ app.get('/api/student/dashboard', requireStudent, (req: AuthedRequest, res) => {
     `)
     .all(student.class_id);
 
+  const classes = db
+    .prepare('SELECT id, name, code, description FROM classes WHERE is_active = 1 ORDER BY sort_order ASC, id ASC')
+    .all();
+
   res.json({
     tests,
     notifications,
     upcomingSchedules,
+    classes,
+    student: getPublicStudentProfile(studentId),
   });
 });
 
