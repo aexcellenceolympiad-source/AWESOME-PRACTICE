@@ -659,14 +659,14 @@ export default function ExamWorkspace({
                 <li>The countdown timer runs continuously on the server; auto-submission occurs when time reaches 00:00.</li>
                 <li>Use Save & Next, Save & Mark for Review, Clear, and Topic tabs just like NTA JEE Main CBT.</li>
                 <li>Do not switch browser tabs or minimize the exam screen (2 proctoring warnings trigger auto-submission).</li>
-                <li>After submitting, unlock Rank, NTA Percentile, Topic-wise Breakdown, Performance Coach &amp; Step-by-Step Doubt Tutor.</li>
+                <li>After submitting, unlock Rank, NTA Percentile, Topic-wise Breakdown, Performance Coach &amp; Ravish Sir Step-by-Step Doubt Solver.</li>
               </>
             ) : (
               <>
                 <li>टाइमर सर्वर पर लगातार चलता है; समय 00:00 होते ही टेस्ट अपने आप सबमिट हो जाएगा।</li>
                 <li>Save &amp; Next, Save &amp; Mark for Review, Clear और Topic टैब का उपयोग JEE Main CBT की तरह करें।</li>
                 <li>परीक्षा के दौरान टैब न बदलें (2 चेतावनियों पर टेस्ट स्वतः सबमिट हो जाएगा)।</li>
-                <li>सबमिट के बाद तुरंत Rank, Percentile, Topic-wise Analysis, Performance Coach और Step-by-Step Doubt Tutor मिलेगा।</li>
+                <li>सबमिट के बाद तुरंत Rank, Percentile, Topic-wise Analysis, Performance Coach और Ravish Sir Step-by-Step Doubt Solver मिलेगा।</li>
               </>
             )}
           </ol>
@@ -1300,7 +1300,7 @@ export default function ExamWorkspace({
                 {testInfo.nextTopicInfo}
               </p>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                Prepare this topic for your upcoming scheduled test. Open Detailed Solutions below to unlock Performance Coach &amp; Step-by-Step Doubt Tutor.
+                Prepare this topic for your upcoming scheduled test. Open Detailed Solutions below to unlock Performance Coach &amp; Ravish Sir Doubt Solver.
               </p>
             </div>
           )}
@@ -1614,7 +1614,7 @@ export default function ExamWorkspace({
             {/* Question Filter Controls */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                Question-by-Question Solutions &amp; Step-by-Step Tutor
+                Question-by-Question Solutions &amp; Ravish Sir Step-by-Step
               </h2>
               <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
                 {[
@@ -1723,7 +1723,7 @@ export default function ExamWorkspace({
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:underline dark:text-blue-400"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      {doubtOpen ? 'Hide Step-by-Step Tutor' : 'Ask Step-by-Step Tutor / Shortcut'}
+                      {doubtOpen ? 'Hide Ravish Sir Doubt Solver' : 'Ask Ravish Sir / Step-by-Step & Shortcut'}
                     </button>
 
                     {doubtOpen && (
@@ -1773,7 +1773,7 @@ export default function ExamWorkspace({
                             className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
                           >
                             <Send className="h-3.5 w-3.5" />
-                            {doubtLoading ? 'Thinking...' : 'Ask Tutor'}
+                            {doubtLoading ? 'Thinking...' : 'Ask Ravish Sir'}
                           </button>
                         </div>
 
