@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import { downloadStudentScorecardPdf } from '../utils/exports';
+import { buildWhatsappUrl } from '../utils/whatsapp';
 import MathChemText from './MathChemText';
 import StudentPhotoPicker from './StudentPhotoPicker';
 import type {
@@ -1181,6 +1182,18 @@ export default function StudentDashboard({
                           <Download className="h-3.5 w-3.5" />
                           PDF
                         </button>
+                        <a
+                          href={buildWhatsappUrl(
+                            student.whatsapp,
+                            `🏆 *${branding} Official Result*\nStudent: ${student.name}\nTest: ${t.title}\nScore: ${t.attempt_score ?? 0}/${maxScore} | Accuracy: ${t.accuracy ?? 0}% | Rank: ${t.rank ? `#${t.rank}/${t.total_participants}` : 'Ranked'}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="gloss-btn-emerald inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-2 text-xs font-extrabold"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                          WhatsApp
+                        </a>
                         {t.attempt_id && (
                           <button
                             type="button"
@@ -1278,6 +1291,18 @@ export default function StudentDashboard({
                                 <Download className="h-3.5 w-3.5" />
                                 Scorecard
                               </button>
+                              <a
+                                href={buildWhatsappUrl(
+                                  student.whatsapp,
+                                  `🏆 *${branding} Official Result*\nStudent: ${student.name}\nTest: ${t.title}\nScore: ${t.attempt_score ?? 0}/${maxScore} | Accuracy: ${t.accuracy ?? 0}% | Rank: ${t.rank ? `#${t.rank}/${t.total_participants}` : 'Ranked'}`
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="gloss-btn-emerald inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold whitespace-nowrap shrink-0"
+                              >
+                                <Share2 className="h-3.5 w-3.5" />
+                                WhatsApp
+                              </a>
                               {t.attempt_id && (
                                 <button
                                   type="button"

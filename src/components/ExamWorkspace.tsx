@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import { downloadStudentScorecardPdf } from '../utils/exports';
+import { buildWhatsappUrl, formatWaDigits } from '../utils/whatsapp';
 import MathChemText from './MathChemText';
 import type {
   AiAnalysisReport,
@@ -1398,17 +1399,35 @@ export default function ExamWorkspace({
                 <Download className="h-4 w-4" />
                 Download Scorecard PDF
               </button>
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(
-                  `🏆 *${branding} Official Result*\nStudent: ${studentName}\nTest: ${testInfo?.title || 'Practice Test'}\nScore: ${result.score}/${result.maxScore} | Accuracy: ${result.accuracy}% | Rank: #${result.rank ?? 1}/${totalParticipants}`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="gloss-btn-emerald inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
-              >
-                <Share2 className="h-4 w-4" />
-                Share on WhatsApp
-              </a>
+              {(() => {
+                const msg = `🏆 *${branding} Official Result*\nStudent: ${studentName}\nTest: ${testInfo?.title || 'Practice Test'}\nScore: ${result.score}/${result.maxScore} | Accuracy: ${result.accuracy}% | Rank: #${result.rank ?? 1}/${totalParticipants}`;
+                const studentWa = formatWaDigits(student?.whatsapp);
+                const guardianWa = formatWaDigits(student?.guardian_phone);
+                return (
+                  <>
+                    <a
+                      href={buildWhatsappUrl(student?.whatsapp, msg)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="gloss-btn-emerald inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
+                    >
+                      <Share2 className="h-4 w-4" />
+                      {studentWa ? 'Send to My WhatsApp' : 'Share on WhatsApp'}
+                    </a>
+                    {guardianWa && guardianWa !== studentWa && (
+                      <a
+                        href={buildWhatsappUrl(student?.guardian_phone, msg)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="gloss-btn-blue inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
+                      >
+                        <Share2 className="h-4 w-4" />
+                        Send to Guardian WA
+                      </a>
+                    )}
+                  </>
+                );
+              })()}
               <button
                 type="button"
                 onClick={onExitToDashboard}

@@ -37,6 +37,7 @@ import {
   exportTestResultsToExcel,
   exportTestResultsToPdf,
 } from '../utils/exports';
+import { buildWhatsappUrl, formatWaDigits } from '../utils/whatsapp';
 import type {
   AdminEditableQuestion,
   AdminStudentRecord,
@@ -441,6 +442,13 @@ export default function AdminMissionControl({
   const [editingQuestionId, setEditingQuestionId] = useState<number | null>(null);
   const [questionDraft, setQuestionDraft] = useState<AdminEditableQuestion | null>(null);
   const [savingPaperEdit, setSavingPaperEdit] = useState(false);
+
+  // Direct Student WhatsApp Share modal for tests
+  const [shareTestModal, setShareTestModal] = useState<{
+    test: AdminTestRecord;
+    search: string;
+    showAllStudents: boolean;
+  } | null>(null);
 
   const showNotice = (type: 'success' | 'error', text: string) => {
     setBanner({ type, text });
@@ -1033,9 +1041,10 @@ export default function AdminMissionControl({
     }
   };
 
-  const buildTestWhatsappHref = (t: AdminTestRecord) => {
-    const text = `📝 *${t.title}* (${t.class_name})\nSubject: ${t.subject} | ${t.difficulty}\nQuestions: ${t.total_q} MCQs | Duration: ${t.duration_mins} Mins\n\nAttempt LIVE now on ${settings.branding}:\n${window.location.origin}`;
-    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const buildTestWhatsappHref = (t: AdminTestRecord, targetStudent?: { name: string; whatsapp: string }) => {
+    const greeting = targetStudent ? `Hello ${targetStudent.name},\n\n` : '';
+    const text = `${greeting}📝 *${t.title}* (${t.class_name})\nSubject: ${t.subject} | ${t.difficulty}\nQuestions: ${t.total_q} MCQs | Duration: ${t.duration_mins} Mins\n\nAttempt LIVE now on ${settings.branding}:\n${window.location.origin}`;
+    return buildWhatsappUrl(targetStudent?.whatsapp, text);
   };
 
   const handleCreateClass = async (e: React.FormEvent) => {
@@ -2622,15 +2631,14 @@ function triggerAeoScheduler() {
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
                             <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{t.attempts_count} attempt(s)</span>
                             <div className="flex flex-wrap items-center gap-2">
-                              <a
-                                href={buildTestWhatsappHref(t)}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                              <button
+                                type="button"
+                                onClick={() => setShareTestModal({ test: t, search: '', showAllStudents: false })}
                                 className="gloss-btn-emerald inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
                               >
                                 <Share2 className="h-3.5 w-3.5" />
                                 Share
-                              </a>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => void handleOpenPaperEditor(t.id)}
@@ -2696,15 +2704,14 @@ function triggerAeoScheduler() {
                               <td className="px-4 py-3 font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{t.attempts_count}</td>
                               <td className="px-4 py-3 text-right">
                                 <div className="inline-flex items-center gap-2">
-                                  <a
-                                    href={buildTestWhatsappHref(t)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
+                                  <button
+                                    type="button"
+                                    onClick={() => setShareTestModal({ test: t, search: '', showAllStudents: false })}
                                     className="gloss-btn-emerald inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
                                   >
                                     <Share2 className="h-3.5 w-3.5" />
                                     WhatsApp
-                                  </a>
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => void handleOpenPaperEditor(t.id)}
@@ -3961,28 +3968,166 @@ function triggerAeoScheduler() {
                       <th className="hidden py-2 pr-3 sm:table-cell">Email</th>
                       <th className="py-2 pr-2 sm:pr-3">Score</th>
                       <th className="py-2 pr-2 sm:pr-3">Acc.</th>
-                      <th className="hidden py-2 sm:table-cell">Status</th>
+                      <th className="hidden py-2 pr-3 sm:table-cell">Status</th>
+                      <th className="py-2 text-right">WhatsApp</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-white/10">
-                    {resultsModal.results.map((r, idx) => (
-                      <tr key={r.id}>
-                        <td className="py-2.5 pr-2 font-mono font-extrabold tabular-nums text-yellow-700 dark:text-yellow-300 sm:pr-3">
-                          #{r.rank ?? idx + 1}
-                        </td>
-                        <td className="py-2.5 pr-2 sm:pr-3">
-                          <p className="font-bold text-slate-900 dark:text-white">{r.student_name}</p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{r.school}</p>
-                        </td>
-                        <td className="hidden py-2.5 pr-3 text-xs text-slate-600 dark:text-slate-300 sm:table-cell">{r.email}</td>
-                        <td className="py-2.5 pr-2 font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300 sm:pr-3">{r.score}</td>
-                        <td className="py-2.5 pr-2 font-mono font-bold tabular-nums text-blue-700 dark:text-blue-300 sm:pr-3">{r.accuracy}%</td>
-                        <td className="hidden py-2.5 text-xs text-slate-600 dark:text-slate-300 sm:table-cell">{r.status}</td>
-                      </tr>
-                    ))}
+                    {resultsModal.results.map((r, idx) => {
+                      const maxScore = Number((resultsModal.test.total_q * resultsModal.test.marks_per_q).toFixed(2));
+                      const resultMsg = `🏆 *${settings.branding} Official Result*\nHello ${r.student_name},\nTest: *${resultsModal.test.title}*\nScore: *${r.score}/${maxScore}* | Accuracy: *${r.accuracy}%* | Rank: *#${r.rank ?? idx + 1}/${resultsModal.results.length}*\n\nView full solutions on portal:\n${window.location.origin}`;
+                      const hasWa = Boolean(formatWaDigits(r.whatsapp));
+                      return (
+                        <tr key={r.id}>
+                          <td className="py-2.5 pr-2 font-mono font-extrabold tabular-nums text-yellow-700 dark:text-yellow-300 sm:pr-3">
+                            #{r.rank ?? idx + 1}
+                          </td>
+                          <td className="py-2.5 pr-2 sm:pr-3">
+                            <p className="font-bold text-slate-900 dark:text-white">{r.student_name}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">{r.school}</p>
+                          </td>
+                          <td className="hidden py-2.5 pr-3 text-xs text-slate-600 dark:text-slate-300 sm:table-cell">{r.email}</td>
+                          <td className="py-2.5 pr-2 font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300 sm:pr-3">{r.score}</td>
+                          <td className="py-2.5 pr-2 font-mono font-bold tabular-nums text-blue-700 dark:text-blue-300 sm:pr-3">{r.accuracy}%</td>
+                          <td className="hidden py-2.5 pr-3 text-xs text-slate-600 dark:text-slate-300 sm:table-cell">{r.status}</td>
+                          <td className="py-2.5 text-right">
+                            <a
+                              href={buildWhatsappUrl(r.whatsapp, resultMsg)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="gloss-btn-emerald inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap"
+                            >
+                              <Share2 className="h-3 w-3" />
+                              {hasWa ? 'Send' : 'Share'}
+                            </a>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Direct Student WhatsApp Share Modal for Published Tests */}
+      {shareTestModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="gloss-panel max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-t-3xl sm:rounded-3xl">
+            <div className="spectrum-line" />
+            <div className="flex items-center justify-between gap-3 border-b border-white/15 px-5 py-4">
+              <div className="min-w-0">
+                <h3 className="truncate font-display text-base font-extrabold text-white sm:text-lg">
+                  Share Test Directly on Student WhatsApp
+                </h3>
+                <p className="truncate text-xs text-slate-400">
+                  {shareTestModal.test.title} · {shareTestModal.test.class_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareTestModal(null)}
+                className="rounded-xl p-1.5 text-slate-300 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={shareTestModal.search}
+                    onChange={(e) => setShareTestModal({ ...shareTestModal, search: e.target.value })}
+                    placeholder="Search student name or number..."
+                    className="gloss-input w-full rounded-xl py-2 pl-9 pr-3 text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShareTestModal({
+                      ...shareTestModal,
+                      showAllStudents: !shareTestModal.showAllStudents,
+                    })
+                  }
+                  className="gloss-subpanel rounded-xl px-3 py-2 text-xs font-bold text-slate-200"
+                >
+                  {shareTestModal.showAllStudents ? 'Batch Only' : 'Show All Students'}
+                </button>
+                <a
+                  href={buildTestWhatsappHref(shareTestModal.test)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="gloss-btn-blue inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  WhatsApp Group / Any Chat
+                </a>
+              </div>
+
+              <div className="max-h-[52vh] space-y-2 overflow-y-auto pr-1">
+                {(() => {
+                  const q = shareTestModal.search.trim().toLowerCase();
+                  const list = students.filter((s) => {
+                    const matchBatch = shareTestModal.showAllStudents || s.class_id === shareTestModal.test.class_id;
+                    const matchQuery =
+                      !q ||
+                      s.name.toLowerCase().includes(q) ||
+                      s.whatsapp.toLowerCase().includes(q) ||
+                      s.school.toLowerCase().includes(q);
+                    return matchBatch && matchQuery && Boolean(formatWaDigits(s.whatsapp));
+                  });
+
+                  if (list.length === 0) {
+                    return (
+                      <div className="gloss-subpanel rounded-2xl p-6 text-center text-xs text-slate-400">
+                        No students with a valid WhatsApp number match this batch/filter. Use &quot;Show All Students&quot; or &quot;WhatsApp Group / Any Chat&quot;.
+                      </div>
+                    );
+                  }
+
+                  return list.map((s) => (
+                    <div
+                      key={s.id}
+                      className="gloss-subpanel flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {s.photo_data ? (
+                          <img
+                            src={s.photo_data}
+                            alt={s.name}
+                            className="h-9 w-9 shrink-0 rounded-xl border border-emerald-400/50 object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-emerald-500/20 font-display text-xs font-bold text-emerald-300">
+                            {s.name.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-white">{s.name}</p>
+                          <p className="truncate font-mono text-[11px] text-emerald-300">
+                            {s.whatsapp} · {s.class_name}
+                          </p>
+                        </div>
+                      </div>
+                      <a
+                        href={buildTestWhatsappHref(shareTestModal.test, s)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="gloss-btn-emerald inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        Send Now
+                      </a>
+                    </div>
+                  ));
+                })()}
+              </div>
             </div>
           </div>
         </div>
