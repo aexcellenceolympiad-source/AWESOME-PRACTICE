@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiRequest } from '../api';
+import MathChemText from './MathChemText';
 import type {
   AiAnalysisReport,
   AttemptResultSummary,
@@ -842,7 +843,7 @@ export default function ExamWorkspace({
               )}
 
               <h2 className="mt-4 text-base font-semibold leading-relaxed text-slate-900 dark:text-white sm:text-xl">
-                {lang === 'en' ? q.en : q.hi}
+                <MathChemText text={lang === 'en' ? q.en : q.hi} />
               </h2>
 
               <div className="mt-5 space-y-2.5 sm:mt-6 sm:space-y-3">
@@ -868,7 +869,7 @@ export default function ExamWorkspace({
                       >
                         {idx + 1}
                       </span>
-                      <span className="flex-1">{opt}</span>
+                      <MathChemText text={opt} compact className="flex-1" />
                     </button>
                   );
                 })}
@@ -1130,9 +1131,9 @@ export default function ExamWorkspace({
                     <p className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400">
                       Q{idx + 1} · {item.topic}
                     </p>
-                    <p className="mt-1 text-sm text-slate-800 dark:text-slate-200">
-                      {lang === 'en' ? item.en : item.hi}
-                    </p>
+                    <div className="mt-1 text-sm text-slate-800 dark:text-slate-200">
+                      <MathChemText text={lang === 'en' ? item.en : item.hi} compact />
+                    </div>
                   </button>
                 ))}
               </div>
@@ -1526,11 +1527,11 @@ export default function ExamWorkspace({
               {aiAnalysis && (
                 <div className="mt-4 space-y-4 border-t border-slate-100 pt-4 dark:border-slate-800">
                   <p className="text-sm font-medium leading-relaxed text-slate-800 dark:text-slate-200">
-                    {aiAnalysis.verdict}
+                    <MathChemText text={aiAnalysis.verdict} compact />
                   </p>
                   <p className="rounded-xl bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700 dark:bg-slate-950 dark:text-slate-300">
                     <strong className="text-slate-900 dark:text-white">Exam Strategy Insight: </strong>
-                    {aiAnalysis.strategyInsight}
+                    <MathChemText text={aiAnalysis.strategyInsight} compact />
                   </p>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1561,7 +1562,9 @@ export default function ExamWorkspace({
                     <p className="text-xs font-bold text-slate-900 dark:text-white">3-Step Action Plan</p>
                     <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
                       {aiAnalysis.actionPlan.map((step, idx) => (
-                        <li key={idx}>{step}</li>
+                        <li key={idx}>
+                          <MathChemText text={step} compact />
+                        </li>
                       ))}
                     </ol>
                   </div>
@@ -1677,9 +1680,9 @@ export default function ExamWorkspace({
                     </span>
                   </div>
 
-                  <p className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
-                    {lang === 'en' ? q.en : q.hi}
-                  </p>
+                  <div className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
+                    <MathChemText text={lang === 'en' ? q.en : q.hi} />
+                  </div>
 
                   <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {opts.map((opt, idx) => {
@@ -1688,7 +1691,7 @@ export default function ExamWorkspace({
                       return (
                         <div
                           key={idx}
-                          className={`rounded-lg border px-3.5 py-2.5 text-sm ${
+                          className={`flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-sm ${
                             isKey
                               ? 'border-emerald-400 bg-emerald-50 font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200'
                               : isPicked
@@ -1696,8 +1699,8 @@ export default function ExamWorkspace({
                               : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300'
                           }`}
                         >
-                          <span className="mr-2 font-mono font-bold">({idx + 1})</span>
-                          {opt}
+                          <span className="shrink-0 font-mono font-bold">({idx + 1})</span>
+                          <MathChemText text={opt} compact className="flex-1" />
                         </div>
                       );
                     })}
@@ -1707,9 +1710,9 @@ export default function ExamWorkspace({
                     <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       Official Solution
                     </p>
-                    <p className="mt-1 leading-relaxed">
-                      {lang === 'en' ? q.explanation_en : q.explanation_hi}
-                    </p>
+                    <div className="mt-1 leading-relaxed">
+                      <MathChemText text={lang === 'en' ? q.explanation_en : q.explanation_hi} />
+                    </div>
                   </div>
 
                   {/* Per-Question AI Doubt Tutor Drawer */}
@@ -1778,7 +1781,7 @@ export default function ExamWorkspace({
 
                         {doubtReply && (
                           <div className="mt-3 whitespace-pre-line rounded-lg border border-slate-200 bg-white p-3.5 text-xs leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200">
-                            {doubtReply}
+                            <MathChemText text={doubtReply} />
                           </div>
                         )}
                       </div>

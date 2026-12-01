@@ -5,7 +5,16 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createServer as createViteServer } from 'vite';
-import { db, getSetting, initDatabase, logAutomation, parseSyllabusTopics, setSetting } from './server/db.ts';
+import { db, dbStorageInfo, getSetting, initDatabase, logAutomation, parseSyllabusTopics, setSetting } from './server/db.ts';
+import {
+  exportPortalSnapshot,
+  getCloudBackupStatus,
+  restoreBackupFromAppsScript,
+  restorePortalSnapshot,
+  scheduleAutoCloudBackup,
+  syncBackupToAppsScript,
+  tryAutoRestoreFromAppsScriptOnBoot,
+} from './server/backup.ts';
 import {
   claimFirstAdminPassword,
   getAdminAuthStatus,
@@ -40,7 +49,7 @@ import {
 initDatabase();
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -746,6 +755,7 @@ app.post('/api/student/attempts/:attemptId/submit', requireStudent, async (req: 
 
     const result = gradeAttemptOnServer(attemptId, reason);
     await dispatchPendingResultEmailsForTest(attempt.test_id);
+    scheduleAutoCloudBackup(`attempt_submitted_${attemptId}`);
     const testRow = db
       .prepare('SELECT title, subject, covered_topics, next_topic_info FROM tests WHERE id = ?')
       .get(attempt.test_id) as { title: string; subject: string; covered_topics: string; next_topic_info: string };
@@ -1145,9 +1155,14 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
     settings: {
       branding: getSetting('branding', 'AWESOME PRACTICE'),
       automationPaused: getSetting('automation_paused', '0') === '1',
-      appsScriptWebhookUrl: getSetting('apps_script_webhook_url', ''),
+      appsScriptWebhookUrl: getSetting('apps_script_webhook_url', '') || (process.env.APPS_SCRIPT_WEBHOOK_URL || '').trim(),
     },
     gateway: getGatewayStatus(),
+    storageInfo: {
+      ...dbStorageInfo,
+      appsScriptEnvConfigured: Boolean(process.env.APPS_SCRIPT_WEBHOOK_URL?.trim()),
+    },
+    cloudBackupStatus: getCloudBackupStatus(),
     geminiConfigured: hasConfiguredEngineKey(),
     logs,
     notifications,
@@ -1171,7 +1186,47 @@ app.post('/api/admin/settings', requireAdmin, (req, res) => {
     }
     setSetting('apps_script_webhook_url', url);
   }
+  scheduleAutoCloudBackup('admin_settings_updated');
   res.json({ ok: true, gateway: getGatewayStatus() });
+});
+
+app.get('/api/admin/backup/export', requireAdmin, (_req, res) => {
+  const snapshot = exportPortalSnapshot();
+  res.json({ ok: true, snapshot });
+});
+
+app.post('/api/admin/backup/restore', requireAdmin, (req, res) => {
+  try {
+    const payload = req.body?.snapshot ?? req.body;
+    const restored = restorePortalSnapshot(payload);
+    logAutomation(
+      'Manual Backup Restored',
+      'success',
+      `Restored ${restored.tests} test(s), ${restored.schedules} schedule(s), ${restored.students} student(s) from JSON file.`
+    );
+    scheduleAutoCloudBackup('manual_json_restore');
+    res.json({ ok: true, restored });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid backup file.' });
+  }
+});
+
+app.post('/api/admin/backup/cloud-sync', requireAdmin, async (_req, res) => {
+  const result = await syncBackupToAppsScript('admin_manual_sync');
+  if (!result.ok) {
+    res.status(502).json({ error: result.error || 'Could not sync backup to Google Drive.' });
+    return;
+  }
+  res.json({ ok: true, cloudBackupStatus: getCloudBackupStatus() });
+});
+
+app.post('/api/admin/backup/cloud-restore', requireAdmin, async (_req, res) => {
+  const result = await restoreBackupFromAppsScript();
+  if (!result.ok) {
+    res.status(502).json({ error: result.error || 'Could not restore backup from Google Drive.' });
+    return;
+  }
+  res.json({ ok: true, restored: result.restored, exportedAt: result.exportedAt });
 });
 
 app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
@@ -1351,6 +1406,7 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
     `"${title}" (${resolvedClass.name}${board ? ` · ${board}` : ''} · ${subject}) armed: ${topicsList.length} topics, ${topicsPerTest} topic(s)/test, ${questionCount} MCQs, ${difficulty}, ${timingLabel}`,
     Number(info.lastInsertRowid)
   );
+  scheduleAutoCloudBackup('schedule_created');
   res.json({
     id: Number(info.lastInsertRowid),
     topicCount: topicsList.length,
@@ -1550,12 +1606,14 @@ app.patch('/api/admin/schedules/:id', requireAdmin, (req, res) => {
     }
   }
 
+  scheduleAutoCloudBackup('schedule_updated');
   res.json({ ok: true, nextRunAt: updatedNextRunAt, dailySlotsCount: updatedDailySlotsCount });
 });
 
 app.delete('/api/admin/schedules/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   db.prepare('DELETE FROM schedules WHERE id = ?').run(id);
+  scheduleAutoCloudBackup('schedule_deleted');
   res.json({ ok: true });
 });
 
@@ -1760,6 +1818,7 @@ app.post('/api/admin/tests/:id/publish-review', requireAdmin, async (req, res) =
 app.delete('/api/admin/tests/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   db.prepare('DELETE FROM tests WHERE id = ?').run(id);
+  scheduleAutoCloudBackup('test_deleted');
   res.json({ ok: true });
 });
 
@@ -1857,10 +1916,14 @@ async function startServer() {
     }
   }
 
+  await tryAutoRestoreFromAppsScriptOnBoot().catch((err) => {
+    console.warn('[Backup] Boot restore skipped:', err instanceof Error ? err.message : err);
+  });
+
   startScheduler();
 
   httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`Awesome Practice Server listening on http://0.0.0.0:${port}`);
+    console.log(`Awesome Practice Server listening on http://0.0.0.0:${port} (DB: ${dbStorageInfo.dbPath}, persistent=${dbStorageInfo.isPersistentDisk})`);
   });
 }
 

@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   CalendarClock,
   CheckCircle2,
   Clock,
+  Cloud,
   Copy,
   Database,
   Download,
   FileSpreadsheet,
   FileText,
   FolderPlus,
+  HardDrive,
   Layers,
   PauseCircle,
   Pencil,
@@ -22,6 +25,7 @@ import {
   Settings2,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../api';
@@ -258,6 +262,27 @@ export default function AdminMissionControl({
     whatsappMode: 'contact_only',
     sandboxActive: true,
   });
+  const [storageInfo, setStorageInfo] = useState<{
+    dbPath: string;
+    isPersistentDisk: boolean;
+    source: string;
+    appsScriptEnvConfigured: boolean;
+  }>({
+    dbPath: '',
+    isPersistentDisk: false,
+    source: 'ephemeral',
+    appsScriptEnvConfigured: false,
+  });
+  const [cloudBackupStatus, setCloudBackupStatus] = useState<{
+    lastSyncAt: string | null;
+    lastError: string;
+    lastRestoreAt: string | null;
+  }>({
+    lastSyncAt: null,
+    lastError: '',
+    lastRestoreAt: null,
+  });
+  const [backupBusy, setBackupBusy] = useState<'export' | 'restore' | 'cloud_sync' | 'cloud_restore' | null>(null);
   const [geminiConfigured, setGeminiConfigured] = useState(false);
   const [testEmailTo, setTestEmailTo] = useState('');
   const [testingEmail, setTestingEmail] = useState(false);
@@ -389,6 +414,8 @@ export default function AdminMissionControl({
           metrics: typeof metrics;
           settings: typeof settings;
           gateway: GatewayStatus;
+          storageInfo?: typeof storageInfo;
+          cloudBackupStatus?: typeof cloudBackupStatus;
           geminiConfigured: boolean;
           logs: AutomationLog[];
           notifications: NotificationItem[];
@@ -402,6 +429,8 @@ export default function AdminMissionControl({
       setMetrics(ov.metrics);
       setSettings(ov.settings);
       setGateway(ov.gateway);
+      if (ov.storageInfo) setStorageInfo(ov.storageInfo);
+      if (ov.cloudBackupStatus) setCloudBackupStatus(ov.cloudBackupStatus);
       setGeminiConfigured(ov.geminiConfigured);
       setLogs(ov.logs);
       setNotifications(ov.notifications);
@@ -480,6 +509,92 @@ export default function AdminMissionControl({
       showNotice('error', err instanceof Error ? err.message : 'Test email failed.');
     } finally {
       setTestingEmail(false);
+    }
+  };
+
+  const handleDownloadBackup = async () => {
+    setBackupBusy('export');
+    try {
+      const res = await apiRequest<{ ok: boolean; snapshot: unknown }>('/api/admin/backup/export', { token });
+      const blob = new Blob([JSON.stringify(res.snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `awesome-practice-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showNotice('success', 'Full portal backup (.json) downloaded with all tests, schedules, and student records.');
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Backup download failed.');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleRestoreJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBackupBusy('restore');
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const res = await apiRequest<{
+        ok: boolean;
+        restored: { tests: number; schedules: number; students: number; attempts: number };
+      }>('/api/admin/backup/restore', {
+        method: 'POST',
+        token,
+        body: { snapshot: parsed },
+      });
+      onRefreshPublicConfig();
+      showNotice(
+        'success',
+        `Restored ${res.restored.tests} test(s), ${res.restored.schedules} schedule(s), ${res.restored.students} student(s), and ${res.restored.attempts} attempt(s)!`
+      );
+      void loadAll();
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Could not restore backup JSON.');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleCloudSyncNow = async () => {
+    setBackupBusy('cloud_sync');
+    try {
+      const res = await apiRequest<{ ok: boolean; cloudBackupStatus: typeof cloudBackupStatus }>(
+        '/api/admin/backup/cloud-sync',
+        { method: 'POST', token, timeoutMs: 25000 }
+      );
+      if (res.cloudBackupStatus) setCloudBackupStatus(res.cloudBackupStatus);
+      showNotice('success', 'Full portal backup synced to Google Drive via Apps Script!');
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Google Drive backup sync failed.');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleCloudRestoreNow = async () => {
+    setBackupBusy('cloud_restore');
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        restored: { tests: number; schedules: number; students: number; attempts: number };
+      }>('/api/admin/backup/cloud-restore', { method: 'POST', token, timeoutMs: 25000 });
+      onRefreshPublicConfig();
+      showNotice(
+        'success',
+        `Restored ${res.restored.tests} test(s), ${res.restored.schedules} schedule(s), ${res.restored.students} student(s) from Google Drive!`
+      );
+      void loadAll();
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Google Drive restore failed.');
+    } finally {
+      setBackupBusy(null);
     }
   };
 
@@ -795,8 +910,11 @@ export default function AdminMissionControl({
   const schedIntervalNum = Math.max(15, Math.min(1440, Math.round(Number(schedForm.intervalMins) || 120)));
   const previewDailySlots = computePreviewSlots(schedForm.startTime, schedForm.expireTime, schedIntervalNum);
 
-  const appsScriptSnippet = `// Google Apps Script Bridge (Code.gs) for Awesome Practice Gmail Alerts & Results
+  const appsScriptSnippet = `// Google Apps Script Bridge (Code.gs) for Awesome Practice
+// Supports: Gmail Alerts/Results + Google Drive Auto-Backup (Anti-Reset) + 5-Min Keep-Alive
 // Deploy as Web App: Execute as = "Me", Who has access = "Anyone"
+var BACKUP_FILENAME = "awesome_practice_backup.json";
+
 function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
@@ -807,16 +925,38 @@ function doPost(e) {
         body: data.text,
         htmlBody: data.html || undefined
       });
+      return jsonOut({ ok: true });
     }
-    return ContentService.createTextOutput(JSON.stringify({ ok: true }))
-      .setMimeType(ContentService.MimeType.JSON);
+    if (data.type === "backup_save" && data.snapshot) {
+      var payload = JSON.stringify(data.snapshot);
+      var files = DriveApp.getFilesByName(BACKUP_FILENAME);
+      if (files.hasNext()) {
+        files.next().setContent(payload);
+      } else {
+        DriveApp.createFile(BACKUP_FILENAME, payload, MimeType.PLAIN_TEXT);
+      }
+      return jsonOut({ ok: true, savedAt: new Date().toISOString() });
+    }
+    if (data.type === "backup_load") {
+      var found = DriveApp.getFilesByName(BACKUP_FILENAME);
+      if (!found.hasNext()) {
+        return jsonOut({ ok: false, error: "No backup file found in Google Drive yet." });
+      }
+      var content = found.next().getBlob().getDataAsString();
+      return jsonOut({ ok: true, snapshot: JSON.parse(content) });
+    }
+    return jsonOut({ ok: false, error: "Unknown action type" });
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return jsonOut({ ok: false, error: String(err) });
   }
 }
 
-// Optional time-driven trigger (every 5 minutes) to wake your server scheduler
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// Add a Time-Driven Trigger (Every 5 minutes) on this function to keep Render awake & run daily tests on time!
 function triggerAeoScheduler() {
   UrlFetchApp.fetch("${window.location.origin}/api/cron/tick", {
     method: "post",
@@ -980,6 +1120,28 @@ function triggerAeoScheduler() {
                     Refresh Logs
                   </button>
                 </div>
+
+                {!storageInfo.isPersistentDisk && !storageInfo.appsScriptEnvConfigured && (
+                  <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 sm:flex-row sm:items-center dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <div>
+                        <p className="font-bold">Temporary Server Disk Detected — Protect Generated Tests &amp; Daily Schedules</p>
+                        <p className="mt-0.5 leading-relaxed opacity-90">
+                          Free cloud containers erase local SQLite files when sleeping/restarting. To keep tests &amp; schedules permanently across restarts, set{' '}
+                          <code className="font-mono font-bold">APPS_SCRIPT_WEBHOOK_URL</code> in Render Environment Variables (with the Drive Backup script in Setup &amp; Script) or mount a Persistent Disk (<code className="font-mono font-bold">DB_PATH</code>).
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTab('integrations')}
+                      className="shrink-0 rounded-xl bg-amber-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-800"
+                    >
+                      Open Backup Setup
+                    </button>
+                  </div>
+                )}
 
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
                   <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -2317,7 +2479,7 @@ function triggerAeoScheduler() {
                         {aiRunning ? 'Generating Bilingual Paper...' : 'Generate & Publish Live Now'}
                       </button>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        1–25 MCQs = 1 server request (best for Free Tier daily quota). You can set up to 100 MCQs anytime.
+                        1–25 MCQs = 1 server request. Supports book-style Math ($...$), Chemistry ($\ce{'{...}'}$), and 2D structures ([chem:c1ccccc1]).
                       </p>
                     </div>
                   </form>
@@ -2735,14 +2897,98 @@ function triggerAeoScheduler() {
                     </div>
                   </form>
 
+                {/* Database Persistence & Anti-Reset Cloud Backup */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <HardDrive className="h-5 w-5 text-blue-700 dark:text-blue-400" />
+                        <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                          Database Persistence &amp; Cloud Backup (Anti-Reset)
+                        </h3>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Storage Mode:{' '}
+                        <strong className={storageInfo.isPersistentDisk ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
+                          {storageInfo.isPersistentDisk ? 'Persistent Disk Active' : 'Temporary Container Disk'}
+                        </strong>{' '}
+                        · Env Backup URL:{' '}
+                        <strong className={storageInfo.appsScriptEnvConfigured ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
+                          {storageInfo.appsScriptEnvConfigured ? 'Configured in Render Env' : 'Not in Server Env'}
+                        </strong>
+                      </p>
+                      {cloudBackupStatus.lastSyncAt && (
+                        <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                          Last Google Drive Cloud Sync: {new Date(cloudBackupStatus.lastSyncAt).toLocaleString('en-IN')}
+                        </p>
+                      )}
+                      {cloudBackupStatus.lastError && (
+                        <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
+                          Last Cloud Sync Note: {cloudBackupStatus.lastError}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      disabled={backupBusy !== null}
+                      onClick={() => void handleDownloadBackup()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {backupBusy === 'export' ? 'Exporting...' : 'Download Full Backup (.json)'}
+                    </button>
+
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{backupBusy === 'restore' ? 'Restoring...' : 'Restore from .json File'}</span>
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        disabled={backupBusy !== null}
+                        onChange={(e) => void handleRestoreJsonFile(e)}
+                        className="hidden"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      disabled={backupBusy !== null}
+                      onClick={() => void handleCloudSyncNow()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                    >
+                      <Cloud className="h-3.5 w-3.5" />
+                      {backupBusy === 'cloud_sync' ? 'Syncing Drive...' : 'Sync Backup to Google Drive'}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={backupBusy !== null}
+                      onClick={() => void handleCloudRestoreNow()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {backupBusy === 'cloud_restore' ? 'Restoring Drive...' : 'Restore from Google Drive'}
+                    </button>
+                  </div>
+
+                  <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    Tip for Render Free Tier: Deploy the updated <code className="font-mono font-semibold">Code.gs</code> below, add{' '}
+                    <code className="font-mono font-semibold">APPS_SCRIPT_WEBHOOK_URL</code> in Render Environment Variables, and enable the 5-minute{' '}
+                    <code className="font-mono font-semibold">triggerAeoScheduler</code> trigger in Apps Script. Every generated test &amp; schedule will auto-save to Google Drive and auto-restore on server restart.
+                  </p>
+                </div>
+
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                        Ready-to-Use Google Apps Script (Code.gs)
+                        Ready-to-Use Google Apps Script (Code.gs — Email + Drive Auto-Backup + Scheduler)
                       </h3>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Paste into script.google.com → Deploy → New deployment → Web App (Execute as: Me, Who has access: Anyone) → Copy /exec URL.
+                        Paste into script.google.com → Deploy → New deployment (or Manage deployments → Edit → New version) → Web App (Execute as: Me, Who has access: Anyone).
                       </p>
                     </div>
                     <button

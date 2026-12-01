@@ -168,14 +168,14 @@ STUDENT DOUBT: "${params.doubtPrompt}"
 
 Provide:
 1. Direct answer to the student's doubt (including why their selected option is wrong if they got it wrong).
-2. Clean step-by-step derivation/logic.
+2. Clean step-by-step derivation/logic using textbook LaTeX ($...$ inline, $$...$$ block equations, $\\ce{...}$ for chemical formulas/reactions, and [chem:SMILES] if illustrating an organic ring like [chem:c1ccccc1] for Benzene).
 3. A quick exam shortcut or key formula/trap to remember.`;
 
   const response = await generateContentWithFallback(() => ({
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a top Competitive Exam subject tutor. Explain concepts clearly, concisely, and accurately without using markdown code blocks or clutter.',
+        'You are a top Competitive Exam subject tutor. Explain concepts clearly and accurately using textbook LaTeX ($...$, $$...$$), $\\ce{...}$ chemical formulas, and [chem:SMILES] for 2D molecular rings when needed, without markdown code fences.',
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     },
   }));

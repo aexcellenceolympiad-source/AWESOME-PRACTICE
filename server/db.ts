@@ -1,9 +1,44 @@
 import Database from 'better-sqlite3';
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const dbPath = path.resolve(process.cwd(), 'aeo_data.db');
-export const db = new Database(dbPath);
+function resolveDatabaseLocation(): { dbPath: string; isPersistentDisk: boolean; source: 'env' | 'mounted_disk' | 'ephemeral' } {
+  const envPath = process.env.DB_PATH?.trim();
+  if (envPath) {
+    const resolved = path.resolve(envPath);
+    try {
+      fs.mkdirSync(path.dirname(resolved), { recursive: true });
+      return { dbPath: resolved, isPersistentDisk: true, source: 'env' };
+    } catch {
+      // Fall through if custom path cannot be created
+    }
+  }
+
+  for (const mountDir of ['/var/data', '/data']) {
+    try {
+      if (fs.existsSync(mountDir) && fs.statSync(mountDir).isDirectory()) {
+        fs.accessSync(mountDir, fs.constants.W_OK);
+        return {
+          dbPath: path.join(mountDir, 'aeo_data.db'),
+          isPersistentDisk: true,
+          source: 'mounted_disk',
+        };
+      }
+    } catch {
+      // Not mounted or not writable
+    }
+  }
+
+  return {
+    dbPath: path.resolve(process.cwd(), 'aeo_data.db'),
+    isPersistentDisk: false,
+    source: 'ephemeral',
+  };
+}
+
+export const dbStorageInfo = resolveDatabaseLocation();
+export const db = new Database(dbStorageInfo.dbPath);
 
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
@@ -255,7 +290,12 @@ export function initDatabase(): void {
   const insertSetting = db.prepare('INSERT OR IGNORE INTO admin_settings (key, value) VALUES (?, ?)');
   insertSetting.run('branding', 'AWESOME PRACTICE');
   insertSetting.run('automation_paused', '0');
-  insertSetting.run('apps_script_webhook_url', '');
+  insertSetting.run('apps_script_webhook_url', (process.env.APPS_SCRIPT_WEBHOOK_URL || '').trim());
+  if (process.env.APPS_SCRIPT_WEBHOOK_URL?.trim()) {
+    db.prepare("UPDATE admin_settings SET value = ? WHERE key = 'apps_script_webhook_url' AND TRIM(value) = ''").run(
+      process.env.APPS_SCRIPT_WEBHOOK_URL.trim()
+    );
+  }
   db.prepare("UPDATE admin_settings SET value = 'AWESOME PRACTICE' WHERE key = 'branding' AND value = 'ACADEMIC EXCELLENCE OLYMPIAD'").run();
 
   const defaultClasses = [
@@ -369,33 +409,33 @@ export function initDatabase(): void {
       const sampleQs = [
         {
           topic: 'Dimensional Analysis & Units',
-          en: 'Which physical quantity has the dimensional formula [M L^2 T^-3 A^-1]?',
-          hi: 'किस भौतिक राशि का विमीय सूत्र [M L^2 T^-3 A^-1] है?',
+          en: 'Which physical quantity has the dimensional formula $[\\mathrm{M}\\,\\mathrm{L}^2\\,\\mathrm{T}^{-3}\\,\\mathrm{A}^{-1}]$?',
+          hi: 'किस भौतिक राशि का विमीय सूत्र $[\\mathrm{M}\\,\\mathrm{L}^2\\,\\mathrm{T}^{-3}\\,\\mathrm{A}^{-1}]$ है?',
           options_en: ['Electric Potential', 'Electric Resistance', 'Magnetic Flux', 'Capacitance'],
           options_hi: ['विद्युत विभव', 'विद्युत प्रतिरोध', 'चुंबकीय फ्लक्स', 'धारिता'],
           ans: 0,
-          explanation_en: 'Electric potential V = W / q = [M L^2 T^-2] / [A T] = [M L^2 T^-3 A^-1].',
-          explanation_hi: 'विद्युत विभव V = W / q = [M L^2 T^-2] / [A T] = [M L^2 T^-3 A^-1] होता है।',
+          explanation_en: 'Electric potential $V = \\frac{W}{q} = \\frac{[\\mathrm{M}\\,\\mathrm{L}^2\\,\\mathrm{T}^{-2}]}{[\\mathrm{A}\\,\\mathrm{T}]} = [\\mathrm{M}\\,\\mathrm{L}^2\\,\\mathrm{T}^{-3}\\,\\mathrm{A}^{-1}]$.',
+          explanation_hi: 'विद्युत विभव $V = \\frac{W}{q} = \\frac{[\\mathrm{M}\\,\\mathrm{L}^2\\,\\mathrm{T}^{-2}]}{[\\mathrm{A}\\,\\mathrm{T}]} = [\\mathrm{M}\\,\\mathrm{L}^2\\,\\mathrm{T}^{-3}\\,\\mathrm{A}^{-1}]$ होता है।',
         },
         {
           topic: 'Ray & Wave Optics',
-          en: 'A convex lens of focal length 20 cm is placed in contact with a concave lens of focal length 40 cm. What is the power of the combination?',
-          hi: '20 सेमी फोकस दूरी के एक उत्तल लेंस को 40 सेमी फोकस दूरी के एक अवतल लेंस के संपर्क में रखा गया है। इस संयोजन की क्षमता क्या होगी?',
-          options_en: ['+2.5 D', '-2.5 D', '+5.0 D', '+1.5 D'],
-          options_hi: ['+2.5 D', '-2.5 D', '+5.0 D', '+1.5 D'],
+          en: 'A convex lens of focal length $20\\text{ cm}$ is placed in contact with a concave lens of focal length $40\\text{ cm}$. What is the net power of the combination?',
+          hi: '$20\\text{ cm}$ फोकस दूरी के एक उत्तल लेंस को $40\\text{ cm}$ फोकस दूरी के एक अवतल लेंस के संपर्क में रखा गया है। इस संयोजन की कुल क्षमता क्या होगी?',
+          options_en: ['$+2.5\\text{ D}$', '$-2.5\\text{ D}$', '$+5.0\\text{ D}$', '$+1.5\\text{ D}$'],
+          options_hi: ['$+2.5\\text{ D}$', '$-2.5\\text{ D}$', '$+5.0\\text{ D}$', '$+1.5\\text{ D}$'],
           ans: 0,
-          explanation_en: 'P1 = 100/20 = +5 D, P2 = -100/40 = -2.5 D. Net Power P = P1 + P2 = +2.5 D.',
-          explanation_hi: 'P1 = 100/20 = +5 D तथा P2 = -100/40 = -2.5 D। अतः कुल क्षमता P = P1 + P2 = +2.5 D होगी।',
+          explanation_en: '$P_1 = \\frac{100}{20} = +5\\text{ D}$ and $P_2 = -\\frac{100}{40} = -2.5\\text{ D}$. Net Power $P = P_1 + P_2 = +2.5\\text{ D}$.',
+          explanation_hi: '$P_1 = \\frac{100}{20} = +5\\text{ D}$ तथा $P_2 = -\\frac{100}{40} = -2.5\\text{ D}$। अतः कुल क्षमता $P = P_1 + P_2 = +2.5\\text{ D}$ होगी।',
         },
         {
           topic: 'Modern Physics & Photoelectric Effect',
-          en: 'According to Einstein’s photoelectric equation, the maximum kinetic energy of emitted photoelectrons depends linearly on:',
-          hi: 'आइंस्टीन के प्रकाश-विद्युत समीकरण के अनुसार, उत्सर्जित प्रकाश-इलेक्ट्रॉनों की अधिकतम गतिज ऊर्जा रैखिक रूप से निर्भर करती है:',
-          options_en: ['Intensity of incident light', 'Frequency of incident light', 'Square of wavelength', 'Area of emitter plate'],
-          options_hi: ['आपतित प्रकाश की तीव्रता पर', 'आपतित प्रकाश की आवृत्ति पर', 'तरंगदैर्घ्य के वर्ग पर', 'उत्सर्जक प्लेट के क्षेत्रफल पर'],
+          en: 'According to Einstein’s photoelectric equation, the maximum kinetic energy $K_{\\max}$ of emitted photoelectrons depends linearly on:',
+          hi: 'आइंस्टीन के प्रकाश-विद्युत समीकरण के अनुसार, उत्सर्जित प्रकाश-इलेक्ट्रॉनों की अधिकतम गतिज ऊर्जा $K_{\\max}$ रैखिक रूप से निर्भर करती है:',
+          options_en: ['Intensity of incident light', 'Frequency $\\nu$ of incident light', 'Square of wavelength ($\\lambda^2$)', 'Area of emitter plate'],
+          options_hi: ['आपतित प्रकाश की तीव्रता पर', 'आपतित प्रकाश की आवृत्ति $\\nu$ पर', 'तरंगदैर्घ्य के वर्ग ($\\lambda^2$) पर', 'उत्सर्जक प्लेट के क्षेत्रफल पर'],
           ans: 1,
-          explanation_en: 'K_max = hν - φ₀, so maximum kinetic energy increases linearly with frequency ν above threshold frequency.',
-          explanation_hi: 'K_max = hν - φ₀ के अनुसार अधिकतम गतिज ऊर्जा देहली आवृत्ति से ऊपर आपतित प्रकाश की आवृत्ति ν पर रैखिक रूप से निर्भर करती है।',
+          explanation_en: '$K_{\\max} = h\\nu - \\phi_0$, so maximum kinetic energy increases linearly with frequency $\\nu$ above threshold frequency $\\nu_0$.',
+          explanation_hi: '$K_{\\max} = h\\nu - \\phi_0$ के अनुसार अधिकतम गतिज ऊर्जा देहली आवृत्ति $\\nu_0$ से ऊपर आपतित प्रकाश की आवृत्ति $\\nu$ पर रैखिक रूप से निर्भर करती है।',
         },
       ];
 
@@ -434,23 +474,23 @@ export function initDatabase(): void {
       const sample10 = [
         {
           topic: 'Quadratic Equations',
-          en: 'If the roots of ax² + bx + c = 0 are equal in magnitude and opposite in sign, then:',
-          hi: 'यदि समीकरण ax² + bx + c = 0 के मूल परिमाण में बराबर और चिह्न में विपरीत हों, तो:',
-          options_en: ['a = 0', 'b = 0', 'c = 0', 'b² = 4ac'],
-          options_hi: ['a = 0', 'b = 0', 'c = 0', 'b² = 4ac'],
+          en: 'If the roots of $ax^2 + bx + c = 0$ ($a \\neq 0$) are equal in magnitude and opposite in sign, then:',
+          hi: 'यदि समीकरण $ax^2 + bx + c = 0$ ($a \\neq 0$) के मूल परिमाण में बराबर और चिह्न में विपरीत हों, तो:',
+          options_en: ['$a = 0$', '$b = 0$', '$c = 0$', '$b^2 = 4ac$'],
+          options_hi: ['$a = 0$', '$b = 0$', '$c = 0$', '$b^2 = 4ac$'],
           ans: 1,
-          explanation_en: 'Sum of roots = -b/a = 0, which implies b = 0 (with a ≠ 0).',
-          explanation_hi: 'मूलों का योग = -b/a = 0, जिससे b = 0 प्राप्त होता है (जबकि a ≠ 0)।',
+          explanation_en: 'Sum of roots $= -\\frac{b}{a} = 0$, which implies $b = 0$ (since $a \\neq 0$).',
+          explanation_hi: 'मूलों का योग $= -\\frac{b}{a} = 0$, जिससे $b = 0$ प्राप्त होता है (क्योंकि $a \\neq 0$)।',
         },
         {
           topic: 'Trigonometry',
-          en: 'What is the value of (sin² 30° + cos² 30°) × tan 45°?',
-          hi: '(sin² 30° + cos² 30°) × tan 45° का मान क्या है?',
-          options_en: ['0', '0.5', '1', '2'],
-          options_hi: ['0', '0.5', '1', '2'],
+          en: 'What is the value of $(\\sin^2 30^\\circ + \\cos^2 30^\\circ) \\times \\tan 45^\\circ$?',
+          hi: '$(\\sin^2 30^\\circ + \\cos^2 30^\\circ) \\times \\tan 45^\\circ$ का मान क्या है?',
+          options_en: ['$0$', '$\\frac{1}{2}$', '$1$', '$2$'],
+          options_hi: ['$0$', '$\\frac{1}{2}$', '$1$', '$2$'],
           ans: 2,
-          explanation_en: 'sin²θ + cos²θ = 1 and tan 45° = 1, so the product is 1 × 1 = 1.',
-          explanation_hi: 'sin²θ + cos²θ = 1 तथा tan 45° = 1 होता है, अतः गुणनफल 1 × 1 = 1 होगा।',
+          explanation_en: 'Using $\\sin^2\\theta + \\cos^2\\theta = 1$ and $\\tan 45^\\circ = 1$, the value is $1 \\times 1 = 1$.',
+          explanation_hi: '$\\sin^2\\theta + \\cos^2\\theta = 1$ तथा $\\tan 45^\\circ = 1$ से, मान $1 \\times 1 = 1$ होगा।',
         },
       ];
 

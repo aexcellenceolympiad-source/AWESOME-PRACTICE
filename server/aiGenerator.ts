@@ -2,6 +2,7 @@ import { Type, ThinkingLevel } from '@google/genai';
 import crypto from 'node:crypto';
 import { db, logAutomation } from './db.ts';
 import { EngineError, generateContentWithFallback, hasConfiguredEngineKey, sanitizeEngineError } from './aiClient.ts';
+import { scheduleAutoCloudBackup } from './backup.ts';
 
 export interface GeneratedQuestion {
   topic: string;
@@ -124,7 +125,11 @@ CRITICAL QUALITY RULES:
 3. BILINGUAL PRECISION: Provide clean English ("en") and natural, grammatically accurate Hindi in Devanagari script ("hi")—never Hinglish.
 4. OPTIONS: Both "options_en" and "options_hi" MUST each contain exactly 4 distinct options.
 5. VERIFIED ANSWER KEY: "ans" MUST be the exact 0-based integer index (0, 1, 2, or 3) of the single unambiguously correct option, verified mathematically/conceptually before outputting.
-6. EXPLANATIONS: Provide clear step-by-step solutions in both English ("explanation_en") and Hindi ("explanation_hi").`;
+6. EXPLANATIONS: Provide clear step-by-step solutions in both English ("explanation_en") and Hindi ("explanation_hi").
+7. BOOK-QUALITY MATHEMATICS & CHEMISTRY FORMATTING (MANDATORY):
+   - Use KaTeX LaTeX notation for ALL mathematical formulas, equations, fractions, roots, integrals, summations, vectors, matrices, powers, and Greek symbols: wrap inline math in $...$ (e.g., $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$, $\\int_0^\\pi \\sin x\\,dx = 2$, $\\vec{F} = q(\\vec{v} \\times \\vec{B})$) and multi-line/important derivations in $$...$$.
+   - For chemical equations, stoichiometry, ions, and reaction arrows, ALWAYS use \\ce{...} inside $...$ (e.g., $\\ce{C6H6 + HNO3 ->[H2SO4] C6H5NO2 + H2O}$, $\\ce{SO4^{2-}}$, $\\ce{N2 + 3H2 <=> 2NH3}$).
+   - For Organic Chemistry / molecular structure questions or options (e.g., Benzene, Phenol, Aniline, Toluene, Nitrobenzene, Naphthalene, Cyclohexane, haloarenes, esters, functional isomers, IUPAC structure identification, or reaction products), include a clean SMILES diagram tag [chem:SMILES] or [chem:SMILES|Optional Label] (for example: [chem:c1ccccc1] for Benzene, [chem:Oc1ccccc1] for Phenol, [chem:Nc1ccccc1] for Aniline, [chem:Cc1ccccc1] for Toluene, [chem:[O-][N+](=O)c1ccccc1] for Nitrobenzene, [chem:C1CCCCC1] for Cyclohexane). NEVER draw ASCII-art rings or dashes!`;
 
   const tier = input.difficulty.trim().toUpperCase();
   const thinkingLevel = tier === 'HIGH' || tier === 'PYQ' ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW;
@@ -133,7 +138,7 @@ CRITICAL QUALITY RULES:
     contents: prompt,
     config: {
       systemInstruction:
-        'You are an official Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), and verify every calculation and answer key index before returning JSON.',
+        'You are an official Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), verify every calculation and answer key index before returning JSON, and format all Mathematics with LaTeX ($...$, $$...$$), Chemistry equations with $\\ce{...}$, and 2D organic structures with [chem:SMILES] tags.',
       thinkingConfig: { thinkingLevel },
       responseMimeType: 'application/json',
       responseSchema: {
@@ -379,5 +384,6 @@ export function persistGeneratedTest(params: {
     params.scheduleId,
     testId
   );
+  scheduleAutoCloudBackup(`test_created_${testId}`);
   return testId;
 }
