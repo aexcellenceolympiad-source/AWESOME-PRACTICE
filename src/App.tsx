@@ -52,7 +52,7 @@ function readStoredStudentSession(): { token: string | null; student: StudentPro
 export default function App() {
   const initialSession = readStoredStudentSession();
 
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
   const [branding, setBranding] = useState('AWESOME PRACTICE');
   const [classes, setClasses] = useState<ExamClass[]>([]);
   const [gateway, setGateway] = useState<GatewayStatus>({
@@ -183,7 +183,7 @@ export default function App() {
     else root.classList.remove('dark');
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', darkMode ? '#0f172a' : '#1d4ed8');
+      metaTheme.setAttribute('content', darkMode ? '#05070d' : '#ffffff');
     }
   }, [darkMode]);
 
@@ -250,11 +250,12 @@ export default function App() {
   const isInExamScreen = route.view === 'exam';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <div className="obsidian-canvas min-h-screen text-slate-900 transition-colors dark:text-white">
       {/* Adaptive App Header: Compact app bar on Mobile, 3-Zone Top Bar on Laptop/Desktop */}
       {!isInExamScreen && (
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <header className="gloss-header sticky top-0 z-30 pt-[env(safe-area-inset-top)]">
+          <div className="spectrum-line w-full" />
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:gap-8">
             {/* Zone 1: Brand Emblem + Wordmark */}
             <button
               type="button"
@@ -262,24 +263,24 @@ export default function App() {
                 if (route.view === 'admin' && adminToken) return;
                 setRoute(student && studentToken ? { view: 'dashboard' } : { view: 'auth' });
               }}
-              className="flex min-w-0 items-center gap-2.5 text-left"
+              className="flex min-w-0 items-center gap-3 text-left"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white shadow-sm">
-                <ShieldCheck className="h-4 w-4" />
+              <span className="gloss-btn-blue flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+                <ShieldCheck className="h-4 w-4 text-white" />
               </span>
-              <span className="truncate font-display text-sm font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-base md:text-lg">
+              <span className="truncate font-display text-sm font-extrabold tracking-wide text-slate-900 dark:text-white sm:text-base md:text-lg">
                 {branding}
               </span>
             </button>
 
             {/* Zone 2: Laptop/Desktop Top Navigation Links */}
-            <nav className="hidden items-center gap-5 text-sm font-medium text-slate-600 dark:text-slate-300 md:flex">
+            <nav className="hidden items-center gap-6 text-sm font-semibold text-slate-600 dark:text-slate-300 md:flex">
               <button
                 type="button"
                 onClick={() => setRoute(student && studentToken ? { view: 'dashboard' } : { view: 'auth' })}
                 className={`whitespace-nowrap shrink-0 transition-colors ${
                   route.view === 'auth' || route.view === 'dashboard' || route.view === 'review'
-                    ? 'font-semibold text-blue-700 dark:text-blue-400'
+                    ? 'text-blue-600 dark:text-blue-400'
                     : 'hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -290,7 +291,7 @@ export default function App() {
                 onClick={() => void openAdminAccess()}
                 className={`whitespace-nowrap shrink-0 transition-colors ${
                   route.view === 'admin'
-                    ? 'font-semibold text-blue-700 dark:text-blue-400'
+                    ? 'text-yellow-500 dark:text-yellow-400'
                     : 'hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -299,10 +300,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDarkMode((d) => !d)}
-                className="inline-flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-white whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-yellow-300 whitespace-nowrap shrink-0"
               >
-                {darkMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-                {darkMode ? 'Light' : 'Dark'}
+                {darkMode ? <Sun className="h-3.5 w-3.5 text-yellow-400" /> : <Moon className="h-3.5 w-3.5 text-blue-600" />}
+                {darkMode ? 'Light' : 'Obsidian'}
               </button>
             </nav>
 
@@ -319,7 +320,7 @@ export default function App() {
                 type="button"
                 onClick={() => setDarkMode((d) => !d)}
                 aria-label="Toggle theme"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 md:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="gloss-subpanel flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 md:hidden dark:text-yellow-400"
               >
                 {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
@@ -328,7 +329,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleAdminLogout}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 sm:px-4 sm:py-2 whitespace-nowrap shrink-0"
+                  className="gloss-btn-crimson inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold sm:px-4 sm:py-2 whitespace-nowrap shrink-0"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Exit Admin</span>
@@ -338,7 +339,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void handleStudentLogout()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 sm:px-4 sm:py-2 whitespace-nowrap shrink-0"
+                  className="gloss-btn-crimson inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold sm:px-4 sm:py-2 whitespace-nowrap shrink-0"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Exit / Sign Out</span>
@@ -348,7 +349,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void openAdminAccess()}
-                  className="hidden rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-slate-800 md:inline-flex whitespace-nowrap shrink-0"
+                  className="gloss-btn-gold hidden rounded-xl px-4 py-2 text-xs font-extrabold md:inline-flex whitespace-nowrap shrink-0"
                 >
                   Admin Console
                 </button>
@@ -425,12 +426,12 @@ export default function App() {
       {route.view === 'auth' && (
         <nav
           aria-label="Mobile Navigation"
-          className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-3 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+          className="gloss-header fixed bottom-0 inset-x-0 z-40 grid grid-cols-3 border-t border-slate-200 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-white/10"
         >
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-blue-700 dark:text-blue-400"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-bold text-blue-600 dark:text-blue-400"
           >
             <UserCheck className="h-5 w-5" />
             <span>Student</span>
@@ -438,7 +439,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => void openAdminAccess()}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-slate-600 dark:text-yellow-400"
           >
             <KeyRound className="h-5 w-5" />
             <span>Admin</span>
@@ -446,89 +447,94 @@ export default function App() {
           <button
             type="button"
             onClick={() => setDarkMode((d) => !d)}
-            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium text-slate-600 dark:text-slate-300"
+            className="flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold text-slate-600 dark:text-emerald-400"
           >
             {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            <span>{darkMode ? 'Light' : 'Dark'}</span>
+            <span>{darkMode ? 'Light' : 'Obsidian'}</span>
           </button>
         </nav>
       )}
 
       {/* Admin Setup / Sign-In Modal (Password Only for Admin) */}
       {adminModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-4 sm:items-center">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Lock className="h-5 w-5 text-blue-700 dark:text-blue-400" />
-                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  {adminSetupRequired ? 'First-Run Admin Setup' : 'Admin Console Sign In'}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAdminModalOpen(false)}
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              {adminSetupRequired
-                ? 'Set your private Admin password once to lock and claim the Mission Control console (or configure ADMIN_PASSCODE in Secrets).'
-                : 'Enter your Admin password to manage auto schedules, classes, tests, and student records.'}
-            </p>
-
-            {adminAuthError && (
-              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
-                {adminAuthError}
-              </div>
-            )}
-
-            <form onSubmit={handleAdminSubmit} className="mt-4 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {adminSetupRequired ? 'Create Admin Password (min 6 chars)' : 'Admin Password'}
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={adminSetupRequired ? 6 : 1}
-                  value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-blue-600 dark:border-slate-700 dark:bg-slate-950"
-                />
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-4 backdrop-blur-sm sm:items-center">
+          <div className="gloss-panel w-full max-w-md overflow-hidden rounded-2xl">
+            <div className="spectrum-line w-full" />
+            <div className="p-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-yellow-400/15 text-yellow-400 border border-yellow-400/30">
+                    <Lock className="h-4 w-4" />
+                  </span>
+                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                    {adminSetupRequired ? 'First-Run Admin Setup' : 'Admin Console Sign In'}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAdminModalOpen(false)}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
-              {adminSetupRequired && (
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                {adminSetupRequired
+                  ? 'Set your private Admin password once to lock and claim the Mission Control console (or configure ADMIN_PASSCODE in Secrets).'
+                  : 'Enter your Admin password to manage auto schedules, classes, tests, and student records.'}
+              </p>
+
+              {adminAuthError && (
+                <div className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
+                  {adminAuthError}
+                </div>
+              )}
+
+              <form onSubmit={handleAdminSubmit} className="mt-4 space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Confirm Admin Password
+                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {adminSetupRequired ? 'Create Admin Password (min 6 chars)' : 'Admin Password'}
                   </label>
                   <input
                     type="password"
                     required
-                    minLength={6}
-                    value={adminConfirm}
-                    onChange={(e) => setAdminConfirm(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-blue-600 dark:border-slate-700 dark:bg-slate-950"
+                    minLength={adminSetupRequired ? 6 : 1}
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    className="gloss-input w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm"
                   />
                 </div>
-              )}
 
-              <button
-                type="submit"
-                disabled={adminAuthLoading}
-                className="w-full rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
-              >
-                {adminAuthLoading
-                  ? 'Authenticating...'
-                  : adminSetupRequired
-                  ? 'Claim & Open Admin Console'
-                  : 'Unlock Admin Console'}
-              </button>
-            </form>
+                {adminSetupRequired && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Confirm Admin Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={adminConfirm}
+                      onChange={(e) => setAdminConfirm(e.target.value)}
+                      className="gloss-input w-full rounded-xl px-3.5 py-2.5 text-base sm:text-sm"
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={adminAuthLoading}
+                  className="gloss-btn-blue w-full rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-60"
+                >
+                  {adminAuthLoading
+                    ? 'Authenticating...'
+                    : adminSetupRequired
+                    ? 'Claim & Open Admin Console'
+                    : 'Unlock Admin Console'}
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}
@@ -538,7 +544,7 @@ export default function App() {
 
       {/* Quiet Footer (Desktop/Laptop only so Mobile maintains pure native-app bottom bar) */}
       {!isInExamScreen && (
-        <footer className="hidden border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500 md:block dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+        <footer className="hidden border-t border-slate-200 bg-white/80 py-5 text-center text-xs text-slate-500 md:block dark:border-white/10 dark:bg-[#05070d]/80 dark:text-slate-400">
           {branding} · Autonomous Examination &amp; Evaluation Platform
         </footer>
       )}

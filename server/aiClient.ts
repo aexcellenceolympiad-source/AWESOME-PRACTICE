@@ -130,13 +130,15 @@ export class EngineError extends Error {
 }
 
 export async function generateContentWithFallback(
-  buildParams: (model: string) => Omit<GenerateContentParameters, 'model'>
+  buildParams: (model: string) => Omit<GenerateContentParameters, 'model'>,
+  options?: { perAttemptTimeoutMs?: number }
 ): Promise<GenerateContentResponse> {
   const apiKeys = getConfiguredApiKeys();
   if (apiKeys.length === 0) {
     throw new EngineError('Question engine is not configured on the server.', 503, false);
   }
 
+  const perAttemptTimeoutMs = Math.max(5000, options?.perAttemptTimeoutMs ?? 45000);
   const now = Date.now();
   let lastError: unknown = null;
   let allQuotaExhausted = true;
@@ -146,6 +148,8 @@ export async function generateContentWithFallback(
     const ai = new GoogleGenAI({
       apiKey: apiKeys[keyIdx],
       httpOptions: {
+        timeout: perAttemptTimeoutMs,
+        retryOptions: { attempts: 1 },
         headers: {
           'User-Agent': 'aistudio-build',
         },

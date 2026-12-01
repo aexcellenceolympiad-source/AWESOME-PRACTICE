@@ -109,7 +109,7 @@ ${
         required: ['verdict', 'strategyInsight', 'strongTopics', 'weakTopics', 'actionPlan'],
       },
     },
-  }));
+  }), { perAttemptTimeoutMs: 20000 });
 
   const parsed = JSON.parse((response.text ?? '{}').trim()) as {
     verdict?: string;
@@ -178,7 +178,7 @@ Provide:
         'You are Ravish Sir, a top Competitive Exam subject mentor. Explain concepts clearly and accurately using textbook LaTeX ($...$, $$...$$), $\\ce{...}$ chemical formulas, and [chem:SMILES] for 2D molecular rings when needed, without markdown code fences.',
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
     },
-  }));
+  }), { perAttemptTimeoutMs: 20000 });
 
   const reply = (response.text ?? '').trim();
   if (!reply) {

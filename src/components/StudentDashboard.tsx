@@ -252,7 +252,7 @@ export default function StudentDashboard({
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 pt-5 pb-24 sm:px-6 md:py-8">
       {/* Laptop / Desktop TOP Tabs */}
-      <div className="hidden items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-2 md:flex dark:border-slate-800 dark:bg-slate-900">
+      <div className="gloss-panel hidden items-center justify-between gap-4 rounded-2xl p-2 md:flex">
         <div className="flex flex-wrap items-center gap-1.5">
           {topTabs.map((item) => {
             const Icon = item.icon;
@@ -262,20 +262,20 @@ export default function StudentDashboard({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-blue-700 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                    ? 'gloss-btn-blue'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10'
                 }`}
               >
                 <Icon className="h-4 w-4" />
                 <span>{item.label}</span>
                 {typeof item.count === 'number' && (
                   <span
-                    className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                       active
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                        ? 'bg-white/25 text-white'
+                        : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-yellow-300'
                     }`}
                   >
                     {item.count}
@@ -289,7 +289,7 @@ export default function StudentDashboard({
         <button
           type="button"
           onClick={() => void loadDashboard()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
+          className="gloss-subpanel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 hover:brightness-110 dark:text-emerald-300 whitespace-nowrap shrink-0"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Sync Now
@@ -297,77 +297,80 @@ export default function StudentDashboard({
       </div>
 
       {/* Candidate Header Summary */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
-            Verified Candidate · {student.class_name} · {student.school}
-          </p>
-          <h1 className="mt-1 truncate font-display text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
-            Welcome, {student.name}
-          </h1>
-          <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-400 sm:text-sm">
-            {student.email} · <span className="font-mono">{student.whatsapp}</span>
-          </p>
-        </div>
+      <div className="gloss-panel overflow-hidden rounded-3xl">
+        <div className="spectrum-line w-full" />
+        <div className="flex flex-col justify-between gap-4 p-5 sm:p-6 md:flex-row md:items-center">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-yellow-400">
+              Verified Candidate · {student.class_name} · {student.school}
+            </p>
+            <h1 className="mt-1 truncate font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+              Welcome, {student.name}
+            </h1>
+            <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300 sm:text-sm">
+              {student.email} · <span className="font-mono text-emerald-600 dark:text-emerald-400">{student.whatsapp}</span>
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          {availableClasses.length > 0 && (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 dark:border-slate-700 dark:bg-slate-800">
-              <label
-                htmlFor="student-exam-track-select"
-                className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 whitespace-nowrap"
-              >
-                Exam:
-              </label>
-              <select
-                id="student-exam-track-select"
-                value={student.class_id}
-                disabled={switchingClass}
-                onChange={(e) => void handleClassChange(e.target.value)}
-                className="bg-transparent text-xs font-bold text-slate-900 outline-none dark:text-white disabled:opacity-60"
-              >
-                {availableClasses.map((c) => (
-                  <option key={c.id} value={c.id} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {availableClasses.length > 0 && (
+              <div className="gloss-subpanel flex items-center gap-2 rounded-xl px-3 py-2">
+                <label
+                  htmlFor="student-exam-track-select"
+                  className="text-[11px] font-bold uppercase tracking-wide text-blue-600 dark:text-blue-400 whitespace-nowrap"
+                >
+                  Exam:
+                </label>
+                <select
+                  id="student-exam-track-select"
+                  value={student.class_id}
+                  disabled={switchingClass}
+                  onChange={(e) => void handleClassChange(e.target.value)}
+                  className="bg-transparent text-xs font-extrabold text-slate-900 outline-none dark:text-white disabled:opacity-60"
+                >
+                  {availableClasses.map((c) => (
+                    <option key={c.id} value={c.id} className="bg-white text-slate-900 dark:bg-[#0b101d] dark:text-white">
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-          <button
-            type="button"
-            onClick={toggleEmailAlerts}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              student.email_alerts === 1
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                : 'border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-            }`}
-          >
-            <MailCheck className="h-4 w-4" />
-            Email Alerts: {student.email_alerts === 1 ? 'On' : 'Paused'}
-          </button>
+            <button
+              type="button"
+              onClick={toggleEmailAlerts}
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+                student.email_alerts === 1
+                  ? 'gloss-btn-emerald'
+                  : 'gloss-subpanel text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              <MailCheck className="h-4 w-4" />
+              Email Alerts: {student.email_alerts === 1 ? 'On' : 'Paused'}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => void loadDashboard()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 md:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </button>
+            <button
+              type="button"
+              onClick={() => void loadDashboard()}
+              className="gloss-subpanel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 md:hidden dark:text-blue-300 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+          </div>
         </div>
       </div>
 
       {switchNotice && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{switchNotice}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+        <div className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm font-semibold text-red-800 dark:text-red-300">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -377,10 +380,10 @@ export default function StudentDashboard({
       {showTests && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white sm:text-xl">
               Available Examinations ({liveTests.length})
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               NTA CBT Mode · Performance Coach &amp; Doubt Solver after submit
             </span>
           </div>
@@ -388,12 +391,12 @@ export default function StudentDashboard({
           {loading ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {[1, 2].map((n) => (
-                <div key={n} className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900" />
+                <div key={n} className="gloss-panel h-48 rounded-2xl p-6 opacity-60" />
               ))}
             </div>
           ) : liveTests.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            <div className="gloss-panel rounded-2xl p-8 text-center">
+              <p className="text-sm font-semibold text-slate-800 dark:text-white">
                 All currently published tests for {student.class_name} have been attempted.
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -405,50 +408,57 @@ export default function StudentDashboard({
               {liveTests.map((t) => (
                 <div
                   key={t.id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                  className="gloss-panel flex flex-col justify-between overflow-hidden rounded-2xl"
                 >
-                  <div>
-                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      Open · {t.subject}
-                      {t.board ? ` · ${t.board}` : ''} · {t.difficulty}
-                    </p>
-                    <h3 className="mt-1.5 font-display text-lg font-bold text-slate-900 dark:text-white">
-                      {t.title}
-                    </h3>
-                    {t.covered_topics && (
-                      <p className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
-                        Topic(s): {t.covered_topics}
+                  <div className="h-1 w-full bg-gradient-to-r from-emerald-400 via-blue-500 to-yellow-400" />
+                  <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                        Open · {t.subject}
+                        {t.board ? ` · ${t.board}` : ''} · {t.difficulty}
                       </p>
-                    )}
-                    <div className="mt-4 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
-                      <p className="flex justify-between">
-                        <span>Questions</span>
-                        <span className="font-mono font-semibold tabular-nums">{t.total_q} MCQs</span>
-                      </p>
-                      <p className="flex justify-between">
-                        <span>Duration</span>
-                        <span className="font-mono font-semibold tabular-nums">{t.duration_mins} Mins</span>
-                      </p>
-                      <p className="flex justify-between">
-                        <span>Marking</span>
-                        <span className="font-mono font-semibold tabular-nums">+{t.marks_per_q} / -{t.neg_marks}</span>
-                      </p>
+                      <h3 className="mt-1.5 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+                        {t.title}
+                      </h3>
+                      {t.covered_topics && (
+                        <p className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+                          Topic(s): {t.covered_topics}
+                        </p>
+                      )}
+                      <div className="gloss-subpanel mt-4 space-y-2 rounded-xl p-3 text-sm text-slate-700 dark:text-slate-200">
+                        <p className="flex justify-between">
+                          <span className="text-slate-500 dark:text-slate-400">Questions</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">{t.total_q} MCQs</span>
+                        </p>
+                        <p className="flex justify-between">
+                          <span className="text-slate-500 dark:text-slate-400">Duration</span>
+                          <span className="font-mono font-bold text-yellow-600 dark:text-yellow-400 tabular-nums">{t.duration_mins} Mins</span>
+                        </p>
+                        <p className="flex justify-between">
+                          <span className="text-slate-500 dark:text-slate-400">Marking</span>
+                          <span className="font-mono font-bold tabular-nums">
+                            <span className="text-emerald-600 dark:text-emerald-400">+{t.marks_per_q}</span>
+                            {' / '}
+                            <span className="text-red-600 dark:text-red-400">-{t.neg_marks}</span>
+                          </span>
+                        </p>
+                      </div>
                       {t.next_topic_info && (
-                        <p className="mt-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400">
-                          Next Scheduled Topic: <strong className="text-slate-800 dark:text-slate-200">{t.next_topic_info}</strong>
+                        <p className="mt-2.5 rounded-xl border border-yellow-400/30 bg-yellow-400/10 px-3 py-2 text-xs text-slate-700 dark:text-yellow-200">
+                          Next Scheduled Topic: <strong className="text-slate-900 dark:text-yellow-300">{t.next_topic_info}</strong>
                         </p>
                       )}
                     </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onStartTest(t)}
-                    className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800"
-                  >
-                    <Play className="h-4 w-4" />
-                    {t.attempt_status === 'in_progress' ? 'Resume CBT Test' : 'Start CBT Test'}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onStartTest(t)}
+                      className="gloss-btn-emerald mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
+                    >
+                      <Play className="h-4 w-4" />
+                      {t.attempt_status === 'in_progress' ? 'Resume CBT Test' : 'Start CBT Test'}
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -462,14 +472,14 @@ export default function StudentDashboard({
           {showSchedule && (
             <section className={`space-y-4 ${showAlerts ? 'lg:col-span-6' : 'lg:col-span-12'}`}>
               <div className="flex items-center gap-2">
-                <CalendarClock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                <CalendarClock className="h-5 w-5 text-yellow-500 dark:text-yellow-400" />
+                <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                   Upcoming Automated Test Schedule
                 </h2>
               </div>
 
               {schedules.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                <div className="gloss-panel rounded-2xl p-6 text-sm text-slate-500 dark:text-slate-400">
                   No recurring test schedules are currently active for {student.class_name}.
                 </div>
               ) : (
@@ -488,27 +498,27 @@ export default function StudentDashboard({
                     return (
                       <div
                         key={sc.id}
-                        className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                        className="gloss-panel flex items-center justify-between gap-4 rounded-2xl p-4"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-slate-900 dark:text-white">{sc.title}</p>
-                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          <p className="truncate font-display text-base font-bold text-slate-900 dark:text-white">{sc.title}</p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-300">
                             {sc.subject}
                             {sc.board ? ` · ${sc.board}` : ''} · {sc.difficulty} · {sc.question_count} MCQs ·{' '}
                             {sc.topics_per_test} Topic(s)/Test
                           </p>
-                          <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          <p className="mt-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                             {formatScheduleTimingSummary(sc)}
                           </p>
                           {nextTopicLabel && (
-                            <p className="mt-1 truncate text-xs font-medium text-blue-700 dark:text-blue-400">
+                            <p className="mt-1 truncate text-xs font-semibold text-blue-600 dark:text-blue-400">
                               Upcoming Topic: {nextTopicLabel}
                             </p>
                           )}
                         </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Next Paper In</p>
-                          <p className="font-mono text-sm font-bold text-blue-700 dark:text-blue-400 tabular-nums">
+                        <div className="gloss-subpanel shrink-0 rounded-xl px-3 py-2 text-right">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Next Paper In</p>
+                          <p className="font-mono text-sm font-extrabold text-yellow-600 dark:text-yellow-400 tabular-nums">
                             {formatCountdown(sc.next_run_at)}
                           </p>
                           <p className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
@@ -531,14 +541,14 @@ export default function StudentDashboard({
           {showAlerts && (
             <section className={`space-y-4 ${showSchedule ? 'lg:col-span-6' : 'lg:col-span-12'}`}>
               <div className="flex items-center gap-2">
-                <Bell className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                <Bell className="h-5 w-5 text-blue-500 dark:text-blue-400" />
+                <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                   Recent Alerts & Result Emails
                 </h2>
               </div>
 
               {notifications.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                <div className="gloss-panel rounded-2xl p-6 text-sm text-slate-500 dark:text-slate-400">
                   Notifications for newly generated tests and published results will appear here.
                 </div>
               ) : (
@@ -546,18 +556,24 @@ export default function StudentDashboard({
                   {notifications.map((n) => (
                     <div
                       key={n.id}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                      className="gloss-panel rounded-2xl p-4"
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-400">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span
+                          className={`font-bold uppercase tracking-wide ${
+                            n.channel === 'email'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-blue-600 dark:text-blue-400'
+                          }`}
+                        >
                           {n.channel === 'email' ? 'Email Dispatched' : 'Portal Alert'}
                         </span>
-                        <span className="font-mono tabular-nums">
+                        <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                           {new Date(n.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{n.subject}</p>
-                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">{n.body}</p>
+                      <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">{n.subject}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-300">{n.body}</p>
                     </div>
                   ))}
                 </div>
@@ -570,12 +586,12 @@ export default function StudentDashboard({
       {/* Completed Results — Mobile Card Stack + Desktop Table */}
       {showResults && (
         <section className="space-y-4">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+          <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white sm:text-xl">
             Completed Examinations, Leaderboards & Solutions ({completedTests.length})
           </h2>
 
           {completedTests.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            <div className="gloss-panel rounded-2xl p-6 text-sm text-slate-500 dark:text-slate-400">
               You have not completed any tests yet. Once you submit a test, your Rank, Live Leaderboard, PDF Scorecard, and Bilingual Solutions appear immediately.
             </div>
           ) : (
@@ -587,43 +603,43 @@ export default function StudentDashboard({
                   return (
                     <div
                       key={t.id}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                      className="gloss-panel rounded-2xl p-4"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                          <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                             {t.subject}
                             {t.board ? ` · ${t.board}` : ''} · Solutions Ready
                           </p>
-                          <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
+                          <h3 className="mt-0.5 font-display text-base font-extrabold text-slate-900 dark:text-white">
                             {t.title}
                           </h3>
                           {t.covered_topics && (
-                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t.covered_topics}</p>
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-300">{t.covered_topics}</p>
                           )}
                         </div>
-                        <span className="shrink-0 rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 tabular-nums">
+                        <span className="shrink-0 rounded-lg border border-yellow-400/40 bg-yellow-400/15 px-2.5 py-1 font-mono text-xs font-extrabold text-yellow-700 dark:text-yellow-300 tabular-nums">
                           {t.rank ? `#${t.rank}/${t.total_participants}` : 'Ranked'}
                         </span>
                       </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-950">
+                      <div className="gloss-subpanel mt-3 grid grid-cols-2 gap-2 rounded-xl p-3 text-xs">
                         <div>
-                          <span className="text-slate-500">Score</span>
-                          <p className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                          <span className="text-slate-500 dark:text-slate-400">Score</span>
+                          <p className="font-mono text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
                             {t.attempt_score} / {maxScore}
                           </p>
                         </div>
                         <div>
-                          <span className="text-slate-500">Accuracy</span>
-                          <p className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                          <span className="text-slate-500 dark:text-slate-400">Accuracy</span>
+                          <p className="font-mono text-sm font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
                             {t.accuracy ?? 0}%
                           </p>
                         </div>
                       </div>
 
                       {t.next_topic_info && (
-                        <p className="mt-2.5 rounded-lg bg-blue-50/80 px-2.5 py-1.5 text-xs font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                        <p className="mt-2.5 rounded-xl border border-blue-500/30 bg-blue-500/10 px-2.5 py-1.5 text-xs font-medium text-blue-800 dark:text-blue-300">
                           Next Topic: {t.next_topic_info}
                         </p>
                       )}
@@ -632,7 +648,7 @@ export default function StudentDashboard({
                         <button
                           type="button"
                           onClick={() => void openLeaderboard(t.id)}
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                          className="gloss-btn-gold inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-2 text-xs font-extrabold"
                         >
                           <Trophy className="h-3.5 w-3.5" />
                           Rank
@@ -659,7 +675,7 @@ export default function StudentDashboard({
                               submittedAt: t.submitted_at,
                             })
                           }
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border border-slate-300 px-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                          className="gloss-subpanel inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold text-slate-700 dark:text-white"
                         >
                           <Download className="h-3.5 w-3.5" />
                           PDF
@@ -668,7 +684,7 @@ export default function StudentDashboard({
                           <button
                             type="button"
                             onClick={() => onOpenReview(t.attempt_id!)}
-                            className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl bg-blue-700 px-2 text-xs font-semibold text-white"
+                            className="gloss-btn-blue inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             Review
@@ -681,9 +697,9 @@ export default function StudentDashboard({
               </div>
 
               {/* Desktop Table */}
-              <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-900">
+              <div className="gloss-panel hidden overflow-x-auto rounded-2xl md:block">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <thead className="border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:text-slate-400">
                     <tr>
                       <th className="px-4 py-3.5">Examination & Topic</th>
                       <th className="px-4 py-3.5">Score</th>
@@ -693,33 +709,33 @@ export default function StudentDashboard({
                       <th className="px-4 py-3.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                     {completedTests.map((t) => {
                       const maxScore = Number((t.total_q * t.marks_per_q).toFixed(2));
                       return (
-                        <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
                           <td className="px-4 py-3.5">
-                            <p className="font-semibold text-slate-900 dark:text-white">{t.title}</p>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                            <p className="font-bold text-slate-900 dark:text-white">{t.title}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-300">
                               {t.subject} · {t.covered_topics || `${t.total_q} MCQs`}
                             </p>
                             {t.next_topic_info && (
-                              <p className="mt-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-400">
+                              <p className="mt-0.5 text-[11px] font-medium text-blue-600 dark:text-blue-400">
                                 Next Topic: {t.next_topic_info}
                               </p>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                          <td className="px-4 py-3.5 font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                             {t.attempt_score} / {maxScore}
                           </td>
-                          <td className="px-4 py-3.5 font-mono text-slate-700 dark:text-slate-300 tabular-nums">
+                          <td className="px-4 py-3.5 font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
                             {t.accuracy ?? 0}%
                           </td>
-                          <td className="px-4 py-3.5 font-mono font-semibold text-blue-700 dark:text-blue-400 tabular-nums">
+                          <td className="px-4 py-3.5 font-mono font-bold text-yellow-600 dark:text-yellow-400 tabular-nums">
                             {t.rank ? `#${t.rank} of ${t.total_participants}` : 'Ranked'}
                           </td>
                           <td className="px-4 py-3.5 text-xs">
-                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               Solutions Ready
                             </span>
@@ -729,7 +745,7 @@ export default function StudentDashboard({
                               <button
                                 type="button"
                                 onClick={() => void openLeaderboard(t.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 whitespace-nowrap shrink-0"
+                                className="gloss-btn-gold inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold whitespace-nowrap shrink-0"
                               >
                                 <Trophy className="h-3.5 w-3.5" />
                                 Leaderboard
@@ -756,7 +772,7 @@ export default function StudentDashboard({
                                     submittedAt: t.submitted_at,
                                   })
                                 }
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                                className="gloss-subpanel inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:brightness-110 dark:text-white whitespace-nowrap shrink-0"
                               >
                                 <Download className="h-3.5 w-3.5" />
                                 Scorecard
@@ -765,7 +781,7 @@ export default function StudentDashboard({
                                 <button
                                   type="button"
                                   onClick={() => onOpenReview(t.attempt_id!)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:bg-blue-700 dark:hover:bg-blue-800 whitespace-nowrap shrink-0"
+                                  className="gloss-btn-blue inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0"
                                 >
                                   <Eye className="h-3.5 w-3.5" />
                                   Review &amp; Coach
@@ -787,7 +803,7 @@ export default function StudentDashboard({
       {/* Mobile Native App BOTTOM Navigation Bar */}
       <nav
         aria-label="Student Mobile Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="gloss-header fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-slate-200 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-white/10"
       >
         {mobileBottomTabs.map((item) => {
           const Icon = item.icon;
@@ -802,14 +818,14 @@ export default function StudentDashboard({
               }}
               className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] transition-colors ${
                 active
-                  ? 'font-bold text-blue-700 dark:text-blue-400'
-                  : 'font-medium text-slate-500 dark:text-slate-400'
+                  ? 'font-extrabold text-blue-600 dark:text-yellow-400'
+                  : 'font-semibold text-slate-500 dark:text-slate-300'
               }`}
             >
               <div className="relative">
                 <Icon className="h-5 w-5" />
                 {typeof item.count === 'number' && item.count > 0 && (
-                  <span className="absolute -right-2.5 -top-1 rounded-full bg-blue-700 px-1 text-[9px] font-bold text-white">
+                  <span className="absolute -right-2.5 -top-1 rounded-full bg-blue-600 px-1 font-mono text-[9px] font-bold text-white">
                     {item.count}
                   </span>
                 )}
@@ -822,16 +838,17 @@ export default function StudentDashboard({
 
       {/* Leaderboard Modal (Bottom Sheet on Mobile, Dialog on Desktop) */}
       {leaderboardModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-0 sm:items-center sm:p-4">
-          <div className="max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-t-2xl border border-slate-200 bg-white sm:rounded-2xl dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-6">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Trophy className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="gloss-panel max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-t-2xl sm:rounded-2xl">
+            <div className="spectrum-line w-full" />
+            <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-white/10 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Trophy className="h-5 w-5 shrink-0 text-yellow-500 dark:text-yellow-400" />
                 <div className="min-w-0">
-                  <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white sm:text-lg">
+                  <h3 className="truncate font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
                     {leaderboardModal.test.title}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {leaderboardModal.test.subject} · {leaderboardModal.entries.length} Participant(s)
                   </p>
                 </div>
@@ -839,7 +856,7 @@ export default function StudentDashboard({
               <button
                 type="button"
                 onClick={() => setLeaderboardModal(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -847,7 +864,7 @@ export default function StudentDashboard({
 
             <div className="max-h-[65vh] overflow-y-auto p-4 sm:p-6">
               <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-white/10 dark:text-slate-400">
                   <tr>
                     <th className="py-2 pr-2 sm:pr-3">Rank</th>
                     <th className="py-2 pr-2 sm:pr-3">Candidate</th>
@@ -856,26 +873,26 @@ export default function StudentDashboard({
                     <th className="py-2">Acc.</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                   {leaderboardModal.entries.map((entry) => {
                     const isMe = entry.studentId === student.id;
                     return (
                       <tr
                         key={`${entry.rank}-${entry.studentId}`}
-                        className={isMe ? 'bg-blue-50/70 font-semibold dark:bg-blue-950/40' : ''}
+                        className={isMe ? 'bg-blue-500/15 font-semibold' : ''}
                       >
-                        <td className="py-2.5 pr-2 font-mono font-bold text-blue-700 dark:text-blue-400 sm:pr-3 tabular-nums">
+                        <td className="py-2.5 pr-2 font-mono font-bold text-yellow-600 dark:text-yellow-400 sm:pr-3 tabular-nums">
                           #{entry.rank}
                         </td>
                         <td className="py-2.5 pr-2 text-slate-900 dark:text-white sm:pr-3">
                           <p>{entry.studentName} {isMe ? '(You)' : ''}</p>
                           <p className="text-[11px] font-normal text-slate-500 sm:hidden">{entry.school}</p>
                         </td>
-                        <td className="hidden py-2.5 pr-3 text-xs text-slate-500 sm:table-cell">{entry.school}</td>
-                        <td className="py-2.5 pr-2 font-mono sm:pr-3 tabular-nums">
+                        <td className="hidden py-2.5 pr-3 text-xs text-slate-500 dark:text-slate-400 sm:table-cell">{entry.school}</td>
+                        <td className="py-2.5 pr-2 font-mono font-bold sm:pr-3 tabular-nums">
                           {entry.score} / {leaderboardModal.test.maxScore}
                         </td>
-                        <td className="py-2.5 font-mono tabular-nums">{entry.accuracy}%</td>
+                        <td className="py-2.5 font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{entry.accuracy}%</td>
                       </tr>
                     );
                   })}

@@ -232,7 +232,7 @@ function SubjectSelector({
             onChange(picked);
           }
         }}
-        className={`w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950 ${className}`}
+        className={`gloss-input w-full rounded-xl px-3 py-2 text-base sm:text-sm ${className}`}
       >
         <option value="">Select Subject Name</option>
         {SUBJECT_PRESETS.map((sub) => (
@@ -249,7 +249,7 @@ function SubjectSelector({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Type custom Subject Name (e.g. Sanskrit, Statistics)"
-          className="w-full rounded-lg border border-blue-400 bg-white px-3 py-2 text-base sm:text-sm dark:border-blue-700 dark:bg-slate-950"
+          className="gloss-input w-full rounded-xl border-blue-500/60 px-3 py-2 text-base sm:text-sm dark:border-blue-400/60"
         />
       )}
     </div>
@@ -1013,57 +1013,60 @@ function triggerAeoScheduler() {
   return (
     <div className="mx-auto max-w-7xl space-y-5 px-4 pt-5 pb-24 sm:px-6 md:py-6">
       {/* Laptop / Desktop TOP Horizontal Tab Navigation Bar */}
-      <div className="hidden items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-2 md:flex dark:border-slate-800 dark:bg-slate-900">
-        <nav className="flex flex-wrap items-center gap-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-blue-700 text-white shadow-sm'
-                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+      <div className="gloss-panel hidden overflow-hidden rounded-2xl md:block">
+        <div className="spectrum-line" />
+        <div className="flex items-center justify-between gap-4 p-2">
+          <nav className="flex flex-wrap items-center gap-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'gloss-btn-blue'
+                      : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        <button
-          type="button"
-          onClick={handleToggleAutomationPause}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
-            settings.automationPaused
-              ? 'border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-              : 'border border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-          }`}
-        >
-          {settings.automationPaused ? (
-            <>
-              <PlayCircle className="h-4 w-4" />
-              Automation Paused
-            </>
-          ) : (
-            <>
-              <PauseCircle className="h-4 w-4" />
-              Automation Active
-            </>
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={handleToggleAutomationPause}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+              settings.automationPaused ? 'gloss-btn-gold' : 'gloss-btn-emerald'
+            }`}
+          >
+            {settings.automationPaused ? (
+              <>
+                <PlayCircle className="h-4 w-4" />
+                Automation Paused
+              </>
+            ) : (
+              <>
+                <PauseCircle className="h-4 w-4" />
+                Automation Active
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Compact Mission Control Strip */}
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 md:hidden dark:border-slate-800 dark:bg-slate-900">
+      <div className="gloss-panel flex items-center justify-between gap-3 rounded-2xl px-4 py-3 md:hidden">
         <div>
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Admin Mission Control</p>
-          <p className="font-display text-sm font-bold text-slate-900 dark:text-white">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-yellow-600 dark:text-yellow-300">
+            Admin Mission Control
+          </p>
+          <p className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
             {navItems.find((n) => n.id === tab)?.label}
           </p>
         </div>
@@ -1071,9 +1074,7 @@ function triggerAeoScheduler() {
           type="button"
           onClick={handleToggleAutomationPause}
           className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold ${
-            settings.automationPaused
-              ? 'border border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-              : 'border border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+            settings.automationPaused ? 'gloss-btn-gold' : 'gloss-btn-emerald'
           }`}
         >
           {settings.automationPaused ? <PlayCircle className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
@@ -1084,10 +1085,10 @@ function triggerAeoScheduler() {
       <main className="space-y-6">
         {banner && (
           <div
-            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium ${
               banner.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200'
-                : 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200'
+                : 'border-red-300 bg-red-50 text-red-900 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-200'
             }`}
           >
             <span>{banner.text}</span>
@@ -1098,7 +1099,7 @@ function triggerAeoScheduler() {
         )}
 
         {loading ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+          <div className="gloss-panel rounded-2xl p-12 text-center text-sm text-slate-500 dark:text-slate-300">
             Loading mission control...
           </div>
         ) : (
@@ -1108,45 +1109,73 @@ function triggerAeoScheduler() {
               <div className="space-y-6">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 sm:gap-4">
                   {[
-                    { label: 'Students', value: metrics.totalStudents },
-                    { label: 'Open Tests', value: metrics.liveTests },
-                    { label: 'Total Tests', value: metrics.totalTests },
-                    { label: 'Auto Schedules', value: metrics.activeSchedules },
-                    { label: 'Submissions', value: metrics.totalAttempts },
+                    {
+                      label: 'Students',
+                      value: metrics.totalStudents,
+                      bar: 'bg-blue-500',
+                      accent: 'text-blue-700 dark:text-blue-300',
+                    },
+                    {
+                      label: 'Open Tests',
+                      value: metrics.liveTests,
+                      bar: 'bg-emerald-500',
+                      accent: 'text-emerald-700 dark:text-emerald-300',
+                    },
+                    {
+                      label: 'Total Tests',
+                      value: metrics.totalTests,
+                      bar: 'bg-slate-400 dark:bg-white',
+                      accent: 'text-slate-900 dark:text-white',
+                    },
+                    {
+                      label: 'Auto Schedules',
+                      value: metrics.activeSchedules,
+                      bar: 'bg-yellow-400',
+                      accent: 'text-amber-700 dark:text-yellow-300',
+                    },
+                    {
+                      label: 'Submissions',
+                      value: metrics.totalAttempts,
+                      bar: 'bg-red-500',
+                      accent: 'text-red-700 dark:text-red-300',
+                    },
                   ].map((kpi) => (
-                    <div
-                      key={kpi.label}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-                    >
-                      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{kpi.label}</p>
-                      <p className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-                        {kpi.value}
-                      </p>
+                    <div key={kpi.label} className="gloss-panel overflow-hidden rounded-2xl">
+                      <div className={`h-1 ${kpi.bar}`} />
+                      <div className="p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          {kpi.label}
+                        </p>
+                        <p className={`mt-1.5 font-mono text-2xl font-extrabold tabular-nums ${kpi.accent}`}>
+                          {kpi.value}
+                        </p>
+                      </div>
                     </div>
                   ))}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-xs dark:border-slate-800 dark:bg-slate-900">
-                  <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-slate-600 dark:text-slate-300">
+                <div className="gloss-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-slate-700 dark:text-slate-200">
                     <span>
                       Question Engine:{' '}
-                      <strong className={geminiConfigured ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600'}>
+                      <strong className={geminiConfigured ? 'text-emerald-600 dark:text-emerald-300' : 'text-red-600 dark:text-red-400'}>
                         {geminiConfigured ? 'Connected' : 'Not Configured'}
                       </strong>
                     </span>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
                     <span>
-                      Email Alerts: <strong className="uppercase">{gateway.emailMode}</strong>
+                      Email Alerts:{' '}
+                      <strong className="uppercase text-blue-700 dark:text-blue-300">{gateway.emailMode}</strong>
                     </span>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="text-slate-400 dark:text-white/25">·</span>
                     <span>
-                      WhatsApp: <strong>CONTACT NUMBER ONLY</strong>
+                      WhatsApp: <strong className="text-yellow-700 dark:text-yellow-300">CONTACT NUMBER ONLY</strong>
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => void loadAll()}
-                    className="inline-flex items-center gap-1.5 font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                    className="gloss-btn-blue inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     Refresh Logs
@@ -1154,34 +1183,36 @@ function triggerAeoScheduler() {
                 </div>
 
                 {!storageInfo.isPersistentDisk && !storageInfo.appsScriptEnvConfigured && (
-                  <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 sm:flex-row sm:items-center dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  <div className="gloss-panel flex flex-col justify-between gap-3 rounded-2xl border-amber-300/80 p-4 text-xs text-amber-950 sm:flex-row sm:items-center dark:border-yellow-400/40 dark:text-yellow-100">
                     <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-yellow-300" />
                       <div>
-                        <p className="font-bold">Temporary Server Disk Detected — Protect Generated Tests &amp; Daily Schedules</p>
-                        <p className="mt-0.5 leading-relaxed opacity-90">
+                        <p className="font-bold text-slate-900 dark:text-yellow-200">
+                          Temporary Server Disk Detected — Protect Generated Tests &amp; Daily Schedules
+                        </p>
+                        <p className="mt-0.5 leading-relaxed opacity-90 dark:text-slate-300">
                           Free cloud containers erase local SQLite files when sleeping/restarting. To keep tests &amp; schedules permanently across restarts, set{' '}
-                          <code className="font-mono font-bold">APPS_SCRIPT_WEBHOOK_URL</code> in Render Environment Variables (with the Drive Backup script in Setup &amp; Script) or mount a Persistent Disk (<code className="font-mono font-bold">DB_PATH</code>).
+                          <code className="font-mono font-bold text-yellow-700 dark:text-yellow-300">APPS_SCRIPT_WEBHOOK_URL</code> in Render Environment Variables (with the Drive Backup script in Setup &amp; Script) or mount a Persistent Disk (<code className="font-mono font-bold text-blue-700 dark:text-blue-300">DB_PATH</code>).
                         </p>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setTab('integrations')}
-                      className="shrink-0 rounded-xl bg-amber-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-800"
+                      className="gloss-btn-gold shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold"
                     >
                       Open Backup Setup
                     </button>
                   </div>
                 )}
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                <div className="gloss-panel rounded-2xl p-5 sm:p-6">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                     Autonomous Execution Logs
                   </h2>
-                  <div className="mt-4 max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  <div className="mt-4 max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-white/10">
                     {logs.length === 0 ? (
-                      <p className="py-4 text-sm text-slate-500">No execution logs recorded yet.</p>
+                      <p className="py-4 text-sm text-slate-500 dark:text-slate-400">No execution logs recorded yet.</p>
                     ) : (
                       logs.map((l) => (
                         <div key={l.id} className="flex flex-col justify-between gap-1 py-2.5 text-sm sm:flex-row sm:items-start sm:gap-4">
@@ -1189,18 +1220,18 @@ function triggerAeoScheduler() {
                             <span
                               className={`mr-2 font-mono text-xs font-bold uppercase ${
                                 l.status === 'success'
-                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  ? 'text-emerald-600 dark:text-emerald-300'
                                   : l.status === 'error'
-                                  ? 'text-red-700 dark:text-red-400'
-                                  : 'text-blue-700 dark:text-blue-400'
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : 'text-blue-600 dark:text-blue-300'
                               }`}
                             >
                               [{l.status}]
                             </span>
                             <span className="font-semibold text-slate-900 dark:text-white">{l.event}</span>
-                            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{l.details}</p>
+                            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{l.details}</p>
                           </div>
-                          <span className="shrink-0 font-mono text-[11px] text-slate-500 tabular-nums sm:text-xs">
+                          <span className="shrink-0 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400 sm:text-xs">
                             {new Date(l.created_at).toLocaleString('en-IN')}
                           </span>
                         </div>
@@ -1209,13 +1240,13 @@ function triggerAeoScheduler() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                <div className="gloss-panel rounded-2xl p-5 sm:p-6">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                     Email & WhatsApp Outbox Logs
                   </h2>
                   <div className="mt-4 max-h-64 overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
+                      <thead className="border-b border-slate-200 text-slate-500 dark:border-white/15 dark:text-slate-400">
                         <tr>
                           <th className="py-2 pr-3">Channel</th>
                           <th className="py-2 pr-3">Recipient</th>
@@ -1224,14 +1255,14 @@ function triggerAeoScheduler() {
                           <th className="py-2">Time</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                         {notifications.map((n) => (
                           <tr key={n.id}>
-                            <td className="py-2 pr-3 font-mono uppercase">{n.channel}</td>
-                            <td className="py-2 pr-3">{n.recipient}</td>
+                            <td className="py-2 pr-3 font-mono font-semibold uppercase text-blue-700 dark:text-blue-300">{n.channel}</td>
+                            <td className="py-2 pr-3 text-slate-700 dark:text-slate-300">{n.recipient}</td>
                             <td className="py-2 pr-3 font-medium text-slate-900 dark:text-white">{n.subject}</td>
-                            <td className="py-2 pr-3 font-mono uppercase">{n.status}</td>
-                            <td className="py-2 font-mono text-slate-500 tabular-nums">
+                            <td className="py-2 pr-3 font-mono uppercase text-emerald-700 dark:text-emerald-300">{n.status}</td>
+                            <td className="py-2 font-mono text-slate-500 tabular-nums dark:text-slate-400">
                               {new Date(n.created_at).toLocaleTimeString('en-IN')}
                             </td>
                           </tr>
@@ -1248,9 +1279,11 @@ function triggerAeoScheduler() {
               <div className="space-y-6">
                 <form
                   onSubmit={handleCreateSchedule}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                  className="gloss-panel overflow-hidden rounded-2xl"
                 >
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  <div className="spectrum-line" />
+                  <div className="p-5 sm:p-6">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                     Create Topic-Wise Auto Test Schedule
                   </h2>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -1259,7 +1292,7 @@ function triggerAeoScheduler() {
 
                   <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         Test / Series Name
                       </label>
                       <input
@@ -1268,17 +1301,17 @@ function triggerAeoScheduler() {
                         value={schedForm.title}
                         onChange={(e) => setSchedForm({ ...schedForm, title: e.target.value })}
                         placeholder="e.g. TGT Physics Master Series"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-3 py-2 text-base sm:text-sm"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         Select Existing Class / Exam
                       </label>
                       <select
                         value={schedForm.classId}
                         onChange={(e) => setSchedForm({ ...schedForm, classId: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-3 py-2 text-base sm:text-sm"
                       >
                         {classes.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -1288,7 +1321,7 @@ function triggerAeoScheduler() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         Or Type New Class / Exam Name
                       </label>
                       <input
@@ -1296,11 +1329,11 @@ function triggerAeoScheduler() {
                         value={schedForm.customClassName}
                         onChange={(e) => setSchedForm({ ...schedForm, customClassName: e.target.value })}
                         placeholder="Leave blank to use dropdown"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-3 py-2 text-base sm:text-sm"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         Subject Name
                       </label>
                       <SubjectSelector
@@ -1311,10 +1344,10 @@ function triggerAeoScheduler() {
                   </div>
 
                   {isSchoolClass7To12Selected(classes, schedForm.classId, schedForm.customClassName) && (
-                    <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 dark:border-blue-900/50 dark:bg-blue-950/20">
+                    <div className="gloss-subpanel mt-4 rounded-xl border-blue-500/35 p-3.5">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <label className="block text-xs font-bold text-blue-900 dark:text-blue-200">
+                          <label className="block text-xs font-bold text-blue-700 dark:text-blue-300">
                             Education Board (Class 7–12)
                           </label>
                           <p className="text-[11px] text-slate-600 dark:text-slate-400">
@@ -1324,7 +1357,7 @@ function triggerAeoScheduler() {
                         <select
                           value={schedForm.board}
                           onChange={(e) => setSchedForm({ ...schedForm, board: e.target.value })}
-                          className="rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 dark:border-blue-800 dark:bg-slate-950 dark:text-white sm:w-56"
+                          className="gloss-input rounded-xl border-blue-500/40 px-3 py-2 text-xs font-bold sm:w-56"
                         >
                           <option value="">All / General Board</option>
                           {BOARD_OPTIONS.map((b) => (
@@ -1340,10 +1373,10 @@ function triggerAeoScheduler() {
                   <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <div className="mb-1 flex items-center justify-between gap-2">
-                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                           Topic-Wise Numbered Syllabus
                         </label>
-                        <span className="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                        <span className="font-mono text-[11px] font-bold text-blue-700 dark:text-yellow-300">
                           Detected: {detectedSchedTopics} topic(s)
                           {schedTestsNeeded > 0 ? ` · ${schedTestsNeeded} tests` : ''}
                         </span>
@@ -1354,11 +1387,11 @@ function triggerAeoScheduler() {
                         value={schedForm.syllabus}
                         onChange={(e) => setSchedForm({ ...schedForm, syllabus: e.target.value })}
                         placeholder={`1. Units and Dimensions\n2. Kinematics in 1D & 2D\n3. Newton's Laws of Motion\n...\n100. Digital Logic Gates`}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-3 py-2 font-mono text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         PYQ Standard & Sample Questions (Optional)
                       </label>
                       <textarea
@@ -1366,18 +1399,18 @@ function triggerAeoScheduler() {
                         value={schedForm.pyqReference}
                         onChange={(e) => setSchedForm({ ...schedForm, pyqReference: e.target.value })}
                         placeholder="Paste 2-3 reference PYQs or exam notes to match the exact exam pattern..."
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
                       />
                     </div>
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">Difficulty</label>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Difficulty</label>
                       <select
                         value={schedForm.difficulty}
                         onChange={(e) => setSchedForm({ ...schedForm, difficulty: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-2.5 py-2 text-xs font-semibold"
                       >
                         {DIFFICULTY_OPTIONS.map((d) => (
                           <option key={d} value={d}>
@@ -1387,11 +1420,11 @@ function triggerAeoScheduler() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">Topics / Test</label>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Topics / Test</label>
                       <select
                         value={schedForm.topicsPerTest}
                         onChange={(e) => setSchedForm({ ...schedForm, topicsPerTest: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs font-semibold"
                       >
                         {TOPIC_COUNT_OPTIONS.map((n) => (
                           <option key={n} value={String(n)}>
@@ -1401,50 +1434,50 @@ function triggerAeoScheduler() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">MCQs / Test</label>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">MCQs / Test</label>
                       <input
                         type="number"
                         min={1}
                         max={100}
                         value={schedForm.questionCount}
                         onChange={(e) => setSchedForm({ ...schedForm, questionCount: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">+ Marks</label>
+                      <label className="mb-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-300">+ Marks</label>
                       <input
                         type="number"
                         step="0.5"
                         value={schedForm.marksPerQ}
                         onChange={(e) => setSchedForm({ ...schedForm, marksPerQ: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">- Negative</label>
+                      <label className="mb-1 block text-xs font-semibold text-red-600 dark:text-red-400">- Negative</label>
                       <input
                         type="number"
                         step="0.25"
                         value={schedForm.negMarks}
                         onChange={(e) => setSchedForm({ ...schedForm, negMarks: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">Exam Time (m)</label>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Exam Time (m)</label>
                       <input
                         type="number"
                         min={5}
                         value={schedForm.durationMins}
                         onChange={(e) => setSchedForm({ ...schedForm, durationMins: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs"
                       />
                     </div>
                   </div>
 
                   {/* Daily Live Timing Mode Box */}
-                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="gloss-subpanel mt-4 rounded-xl p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-xs font-bold text-slate-900 dark:text-white">
@@ -1454,13 +1487,13 @@ function triggerAeoScheduler() {
                           Set 1 test (e.g. 5:00 PM), 2 tests (e.g. 10:00 AM &amp; 5:00 PM), or any number of daily slots — editable anytime.
                         </p>
                       </div>
-                      <div className="inline-flex rounded-lg bg-slate-200/80 p-1 dark:bg-slate-800">
+                      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-[#05070d]">
                         <button
                           type="button"
                           onClick={() => setSchedForm({ ...schedForm, scheduleMode: 'custom_times' })}
-                          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
                             schedForm.scheduleMode === 'custom_times'
-                              ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                              ? 'gloss-btn-blue'
                               : 'text-slate-600 dark:text-slate-300'
                           }`}
                         >
@@ -1469,9 +1502,9 @@ function triggerAeoScheduler() {
                         <button
                           type="button"
                           onClick={() => setSchedForm({ ...schedForm, scheduleMode: 'interval' })}
-                          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
                             schedForm.scheduleMode === 'interval'
-                              ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                              ? 'gloss-btn-blue'
                               : 'text-slate-600 dark:text-slate-300'
                           }`}
                         >
@@ -1481,7 +1514,7 @@ function triggerAeoScheduler() {
                     </div>
 
                     {/* Repeat Days Gap Selector (Daily vs Alternate / Every N Days) */}
-                    <div className="mt-3 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+                    <div className="gloss-subpanel mt-3 flex flex-col gap-2.5 rounded-xl p-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <label className="block text-xs font-bold text-slate-900 dark:text-white">
                           Test Day Gap (Kitne Din Chhod Ke Test Hoga)
@@ -1509,7 +1542,7 @@ function triggerAeoScheduler() {
                                 });
                               }
                             }}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                            className="gloss-input rounded-xl px-3 py-1.5 text-xs font-semibold"
                           >
                             {REPEAT_DAY_PRESETS.map((d) => (
                               <option key={d} value={String(d)}>
@@ -1532,9 +1565,9 @@ function triggerAeoScheduler() {
                                 const gap = Math.max(0, Math.min(89, Math.round(Number(e.target.value) || 0)));
                                 setSchedForm({ ...schedForm, repeatEveryDays: String(gap + 1) });
                               }}
-                              className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                              className="gloss-input w-20 rounded-xl px-2.5 py-1.5 font-mono text-xs font-bold"
                             />
-                            <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                            <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
                               (Every {Math.max(1, Number(schedForm.repeatEveryDays) || 1)} day(s))
                             </span>
                             <button
@@ -1548,7 +1581,7 @@ function triggerAeoScheduler() {
                                     : '1',
                                 })
                               }
-                              className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                              className="gloss-subpanel rounded-lg p-1 text-slate-500 hover:text-white"
                               title="Back to presets"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -1562,7 +1595,7 @@ function triggerAeoScheduler() {
                       <div className="mt-4 space-y-3">
                         <div className="flex flex-wrap items-center gap-3">
                           <div className="flex items-center gap-2">
-                            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                               Tests / Day:
                             </label>
                             <input
@@ -1576,7 +1609,7 @@ function triggerAeoScheduler() {
                                   customTimes: adjustTimeSlotsCount(schedForm.customTimes, Number(e.target.value)),
                                 })
                               }
-                              className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+                              className="gloss-input w-20 rounded-xl px-2.5 py-1.5 font-mono text-xs font-bold"
                             />
                           </div>
                           <button
@@ -1590,7 +1623,7 @@ function triggerAeoScheduler() {
                                 ),
                               })
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                            className="gloss-btn-blue inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             Add Test Time
@@ -1604,7 +1637,7 @@ function triggerAeoScheduler() {
                           {schedForm.customTimes.map((timeVal, idx) => (
                             <div
                               key={idx}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                              className="gloss-subpanel flex items-center justify-between gap-2 rounded-xl px-3 py-2"
                             >
                               <div className="min-w-0 flex-1">
                                 <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -1620,9 +1653,9 @@ function triggerAeoScheduler() {
                                       next[idx] = e.target.value;
                                       setSchedForm({ ...schedForm, customTimes: next });
                                     }}
-                                    className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                                    className="gloss-input w-full rounded-lg px-2 py-1 font-mono text-xs font-semibold"
                                   />
-                                  <span className="shrink-0 font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                                  <span className="shrink-0 font-mono text-[11px] font-bold text-blue-700 dark:text-yellow-300">
                                     {formatHHMM12(timeVal)}
                                   </span>
                                 </div>
@@ -1637,7 +1670,7 @@ function triggerAeoScheduler() {
                                       customTimes: schedForm.customTimes.filter((_, i) => i !== idx),
                                     })
                                   }
-                                  className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                                  className="rounded-lg p-1 text-slate-400 hover:bg-red-500/20 hover:text-red-400"
                                 >
                                   <X className="h-3.5 w-3.5" />
                                 </button>
@@ -1646,11 +1679,11 @@ function triggerAeoScheduler() {
                           ))}
                         </div>
 
-                        <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs dark:border-blue-900/50 dark:bg-blue-950/30">
+                        <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs dark:border-blue-500/35 dark:bg-blue-500/10">
                           <span className="font-semibold text-blue-900 dark:text-blue-200">
                             {formatRepeatDaysShort(Number(schedForm.repeatEveryDays))} · {Array.from(new Set(schedForm.customTimes.filter(Boolean))).length} test(s) on active day:{' '}
                           </span>
-                          <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                          <span className="font-mono text-[11px] text-slate-700 dark:text-yellow-300">
                             {Array.from(new Set(schedForm.customTimes.filter(Boolean)))
                               .sort()
                               .map(formatHHMM12)
@@ -1662,26 +1695,26 @@ function triggerAeoScheduler() {
                       <div className="mt-4 space-y-3">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                           <div>
-                            <label className="mb-1 block text-xs font-semibold">Start Time</label>
+                            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Start Time</label>
                             <input
                               type="time"
                               value={schedForm.startTime}
                               onChange={(e) => setSchedForm({ ...schedForm, startTime: e.target.value })}
-                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                              className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-xs font-semibold">No Test After</label>
+                            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">No Test After</label>
                             <input
                               type="time"
                               title="Daily cutoff time (00:00 = 12:00 AM Midnight)"
                               value={schedForm.expireTime}
                               onChange={(e) => setSchedForm({ ...schedForm, expireTime: e.target.value })}
-                              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                              className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs"
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-xs font-semibold">Next Test Interval</label>
+                            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Next Test Interval</label>
                             {!schedForm.customIntervalMode ? (
                               <select
                                 value={
@@ -1700,7 +1733,7 @@ function triggerAeoScheduler() {
                                     });
                                   }
                                 }}
-                                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                                className="gloss-input w-full rounded-xl px-2.5 py-2 font-mono text-xs font-semibold"
                               >
                                 {INTERVAL_PRESETS.map((m) => (
                                   <option key={m} value={String(m)}>
@@ -1718,7 +1751,7 @@ function triggerAeoScheduler() {
                                   value={schedForm.intervalMins}
                                   onChange={(e) => setSchedForm({ ...schedForm, intervalMins: e.target.value })}
                                   placeholder="Mins"
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                  className="gloss-input w-full rounded-xl px-2 py-2 font-mono text-xs"
                                 />
                                 <button
                                   type="button"
@@ -1731,7 +1764,7 @@ function triggerAeoScheduler() {
                                         : '120',
                                     })
                                   }
-                                  className="rounded-lg border border-slate-300 px-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                                  className="gloss-subpanel rounded-xl px-2 text-xs font-semibold text-slate-600 dark:text-slate-300"
                                   title="Back to presets"
                                 >
                                   <X className="h-3.5 w-3.5" />
@@ -1741,12 +1774,12 @@ function triggerAeoScheduler() {
                           </div>
                         </div>
 
-                        <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs dark:border-blue-900/50 dark:bg-blue-950/30">
+                        <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs dark:border-blue-500/35 dark:bg-blue-500/10">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold text-blue-900 dark:text-blue-200">
                               {formatRepeatDaysShort(Number(schedForm.repeatEveryDays))} · {previewDailySlots.length} test(s)/active day ({formatIntervalLabel(schedIntervalNum)})
                             </span>
-                            <span className="font-mono text-[11px] text-blue-700 dark:text-blue-300">
+                            <span className="font-mono text-[11px] text-blue-700 dark:text-yellow-300">
                               TZ: {schedForm.timezone} ·{' '}
                               {schedForm.expireTime === '00:00'
                                 ? 'No tests after 12:00 AM Midnight'
@@ -1755,7 +1788,7 @@ function triggerAeoScheduler() {
                           </div>
                           <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
                             {previewDailySlots.join(' → ')} →{' '}
-                            <span className="font-semibold text-blue-800 dark:text-blue-300">
+                            <span className="font-semibold text-blue-800 dark:text-emerald-300">
                               {Number(schedForm.repeatEveryDays) > 1
                                 ? `Resumes after ${Number(schedForm.repeatEveryDays)} days at ${previewDailySlots[0]}`
                                 : `Resumes next day at ${previewDailySlots[0]}`}
@@ -1768,11 +1801,12 @@ function triggerAeoScheduler() {
 
                   <button
                     type="submit"
-                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:w-auto"
+                    className="gloss-btn-blue mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold sm:w-auto"
                   >
                     <Plus className="h-4 w-4" />
                     Save &amp; Arm Topic-Wise Schedule
                   </button>
+                  </div>
                 </form>
 
                 {/* Existing Schedules */}
@@ -1801,27 +1835,32 @@ function triggerAeoScheduler() {
                     return (
                       <div
                         key={sc.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+                        className="gloss-panel rounded-2xl p-5"
                       >
                         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                            <p className="text-xs font-bold text-blue-700 dark:text-blue-300">
                               {sc.class_name}
                               {sc.board ? ` (${sc.board})` : ''} · {sc.subject} · {timingBadge} · Topic {currentIdx + 1}{' '}
                               of {totalTopics}
                             </p>
-                            <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
+                            <h3 className="mt-0.5 font-display text-base font-extrabold text-slate-900 dark:text-white">
                               {sc.title}
                             </h3>
                             <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                              Next Topic in Queue: <strong>#{currentIdx + 1}. {upcomingTopic}</strong>
+                              Next Topic in Queue:{' '}
+                              <strong className="text-yellow-700 dark:text-yellow-300">
+                                #{currentIdx + 1}. {upcomingTopic}
+                              </strong>
                             </p>
-                            <p className="mt-1.5 font-mono text-xs text-slate-500">
+                            <p className="mt-1.5 font-mono text-xs text-slate-500 dark:text-slate-400">
                               {sc.question_count} MCQs · +{sc.marks_per_q}/-{sc.neg_marks} · {sc.duration_mins} mins ·
                               Next Run: {new Date(sc.next_run_at).toLocaleString('en-IN')}
                             </p>
                             {sc.last_error && (
-                              <p className="mt-1 text-xs text-red-600">Last error: {sc.last_error}</p>
+                              <p className="mt-1 text-xs font-semibold text-red-600 dark:text-red-400">
+                                Last error: {sc.last_error}
+                              </p>
                             )}
                           </div>
 
@@ -1829,10 +1868,10 @@ function triggerAeoScheduler() {
                             <button
                               type="button"
                               onClick={() => handleOpenEditSchedule(sc)}
-                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
                                 isEditingThis
-                                  ? 'border-blue-600 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-                                  : 'border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200'
+                                  ? 'gloss-btn-blue'
+                                  : 'gloss-subpanel text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10'
                               }`}
                             >
                               <Pencil className="h-3.5 w-3.5" />
@@ -1849,7 +1888,7 @@ function triggerAeoScheduler() {
                                   `Updated "${sc.title}" schedule frequency to ${formatRepeatDaysLabel(Number(e.target.value))}.`
                                 )
                               }
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                              className="gloss-input rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                             >
                               {!REPEAT_DAY_PRESETS.includes(repeatDaysVal) && (
                                 <option value={String(repeatDaysVal)}>{formatRepeatDaysLabel(repeatDaysVal)}</option>
@@ -1872,7 +1911,7 @@ function triggerAeoScheduler() {
                                     `Updated "${sc.title}" interval to ${formatIntervalLabel(Number(e.target.value))}.`
                                   )
                                 }
-                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                                className="gloss-input rounded-xl px-2.5 py-1.5 font-mono text-xs font-semibold"
                               >
                                 {!INTERVAL_PRESETS.includes(intervalVal) && (
                                   <option value={String(intervalVal)}>{formatIntervalLabel(intervalVal)}</option>
@@ -1895,7 +1934,7 @@ function triggerAeoScheduler() {
                                   `Updated "${sc.title}" to ${e.target.value} topic(s) per test.`
                                 )
                               }
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                              className="gloss-input rounded-xl px-2.5 py-1.5 font-mono text-xs font-semibold"
                             >
                               {TOPIC_COUNT_OPTIONS.map((n) => (
                                 <option key={n} value={String(n)}>
@@ -1914,7 +1953,7 @@ function triggerAeoScheduler() {
                                   `Difficulty set to ${e.target.value}.`
                                 )
                               }
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                              className="gloss-input rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                             >
                               {DIFFICULTY_OPTIONS.map((d) => (
                                 <option key={d} value={d}>
@@ -1927,7 +1966,7 @@ function triggerAeoScheduler() {
                               type="button"
                               disabled={runningScheduleId === sc.id}
                               onClick={() => void handleRunScheduleNow(sc.id)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
+                              className="gloss-btn-emerald inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold disabled:opacity-50 whitespace-nowrap"
                             >
                               <Play className="h-3.5 w-3.5" />
                               {runningScheduleId === sc.id ? 'Generating...' : 'Generate Now'}
@@ -1943,7 +1982,7 @@ function triggerAeoScheduler() {
                                 )
                               }
                               title="Reset to Topic #1"
-                              className="rounded-lg border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                              className="gloss-subpanel rounded-xl p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10"
                             >
                               <RotateCcw className="h-3.5 w-3.5" />
                             </button>
@@ -1951,7 +1990,7 @@ function triggerAeoScheduler() {
                             <button
                               type="button"
                               onClick={() => void handlePatchSchedule(sc.id, { is_active: sc.is_active !== 1 })}
-                              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                              className="gloss-subpanel rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10"
                             >
                               {sc.is_active === 1 ? 'Pause' : 'Resume'}
                             </button>
@@ -1959,7 +1998,7 @@ function triggerAeoScheduler() {
                             <button
                               type="button"
                               onClick={() => void handleDeleteSchedule(sc.id)}
-                              className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50 dark:border-red-900/60"
+                              className="gloss-btn-crimson rounded-xl p-1.5"
                               title="Delete Schedule"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -1970,17 +2009,17 @@ function triggerAeoScheduler() {
                         {isEditingThis && (
                           <form
                             onSubmit={(e) => void handleSaveScheduleEdit(e, sc.id)}
-                            className="mt-4 space-y-4 rounded-xl border border-blue-200 bg-blue-50/40 p-4 dark:border-blue-900/60 dark:bg-slate-950/70"
+                            className="gloss-subpanel mt-4 space-y-4 rounded-2xl border-blue-500/35 p-4"
                           >
                             <div className="flex items-center justify-between">
-                              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-800 dark:text-blue-300">
+                              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
                                 <Clock className="h-3.5 w-3.5" />
                                 Edit Schedule Settings &amp; Live Timings
                               </h4>
                               <button
                                 type="button"
                                 onClick={() => setEditingScheduleId(null)}
-                                className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                                className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-300 dark:hover:text-white"
                               >
                                 Cancel
                               </button>
@@ -1988,21 +2027,21 @@ function triggerAeoScheduler() {
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Test / Series Name</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Test / Series Name</label>
                                 <input
                                   type="text"
                                   required
                                   value={editForm.title}
                                   onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Class / Exam</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Class / Exam</label>
                                 <select
                                   value={editForm.classId}
                                   onChange={(e) => setEditForm({ ...editForm, classId: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
                                 >
                                   {classes.map((c) => (
                                     <option key={c.id} value={c.id}>
@@ -2012,17 +2051,17 @@ function triggerAeoScheduler() {
                                 </select>
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Or New Class/Exam</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Or New Class/Exam</label>
                                 <input
                                   type="text"
                                   value={editForm.customClassName}
                                   onChange={(e) => setEditForm({ ...editForm, customClassName: e.target.value })}
                                   placeholder="Optional"
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Subject</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Subject</label>
                                 <SubjectSelector
                                   value={editForm.subject}
                                   onChange={(val) => setEditForm({ ...editForm, subject: val })}
@@ -2031,14 +2070,14 @@ function triggerAeoScheduler() {
                             </div>
 
                             {isSchoolClass7To12Selected(classes, editForm.classId, editForm.customClassName) && (
-                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 dark:border-blue-900/50 dark:bg-slate-900">
-                                <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                              <div className="gloss-subpanel flex flex-wrap items-center justify-between gap-2 rounded-xl border-blue-500/35 px-3 py-2">
+                                <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
                                   Education Board (Class 7–12)
                                 </span>
                                 <select
                                   value={editForm.board}
                                   onChange={(e) => setEditForm({ ...editForm, board: e.target.value })}
-                                  className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold dark:border-blue-800 dark:bg-slate-950"
+                                  className="gloss-input rounded-xl px-3 py-1.5 text-xs font-bold"
                                 >
                                   <option value="">All / General Board</option>
                                   {BOARD_OPTIONS.map((b) => (
@@ -2052,33 +2091,33 @@ function triggerAeoScheduler() {
 
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Topic-Wise Syllabus</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Topic-Wise Syllabus</label>
                                 <textarea
                                   required
                                   rows={3}
                                   value={editForm.syllabus}
                                   onChange={(e) => setEditForm({ ...editForm, syllabus: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-3 py-2 font-mono text-xs"
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">PYQ / Notes (Optional)</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">PYQ / Notes (Optional)</label>
                                 <textarea
                                   rows={3}
                                   value={editForm.pyqReference}
                                   onChange={(e) => setEditForm({ ...editForm, pyqReference: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
                                 />
                               </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Difficulty</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Difficulty</label>
                                 <select
                                   value={editForm.difficulty}
                                   onChange={(e) => setEditForm({ ...editForm, difficulty: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-2.5 py-1.5 text-xs font-semibold"
                                 >
                                   {DIFFICULTY_OPTIONS.map((d) => (
                                     <option key={d} value={d}>
@@ -2088,11 +2127,11 @@ function triggerAeoScheduler() {
                                 </select>
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Topics / Test</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Topics / Test</label>
                                 <select
                                   value={editForm.topicsPerTest}
                                   onChange={(e) => setEditForm({ ...editForm, topicsPerTest: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs font-semibold"
                                 >
                                   {TOPIC_COUNT_OPTIONS.map((n) => (
                                     <option key={n} value={String(n)}>
@@ -2102,61 +2141,61 @@ function triggerAeoScheduler() {
                                 </select>
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">MCQs / Test</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">MCQs / Test</label>
                                 <input
                                   type="number"
                                   min={1}
                                   max={100}
                                   value={editForm.questionCount}
                                   onChange={(e) => setEditForm({ ...editForm, questionCount: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs"
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">+ Marks</label>
+                                <label className="mb-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-300">+ Marks</label>
                                 <input
                                   type="number"
                                   step="0.5"
                                   value={editForm.marksPerQ}
                                   onChange={(e) => setEditForm({ ...editForm, marksPerQ: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs"
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">- Neg</label>
+                                <label className="mb-1 block text-xs font-semibold text-red-600 dark:text-red-400">- Neg</label>
                                 <input
                                   type="number"
                                   step="0.25"
                                   value={editForm.negMarks}
                                   onChange={(e) => setEditForm({ ...editForm, negMarks: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs"
                                 />
                               </div>
                               <div>
-                                <label className="mb-1 block text-xs font-semibold">Duration (m)</label>
+                                <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Duration (m)</label>
                                 <input
                                   type="number"
                                   min={5}
                                   value={editForm.durationMins}
                                   onChange={(e) => setEditForm({ ...editForm, durationMins: e.target.value })}
-                                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                  className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs"
                                 />
                               </div>
                             </div>
 
                             {/* Edit Daily Live Times */}
-                            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+                            <div className="gloss-subpanel rounded-xl p-3.5">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-xs font-bold text-slate-900 dark:text-white">
                                   Edit Daily Live Times
                                 </span>
-                                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+                                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 dark:border-white/10 dark:bg-[#05070d]">
                                   <button
                                     type="button"
                                     onClick={() => setEditForm({ ...editForm, scheduleMode: 'custom_times' })}
-                                    className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                                    className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
                                       editForm.scheduleMode === 'custom_times'
-                                        ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                                        ? 'gloss-btn-blue'
                                         : 'text-slate-600 dark:text-slate-300'
                                     }`}
                                   >
@@ -2165,9 +2204,9 @@ function triggerAeoScheduler() {
                                   <button
                                     type="button"
                                     onClick={() => setEditForm({ ...editForm, scheduleMode: 'interval' })}
-                                    className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                                    className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
                                       editForm.scheduleMode === 'interval'
-                                        ? 'bg-white text-blue-700 shadow-sm dark:bg-slate-900 dark:text-blue-400'
+                                        ? 'gloss-btn-blue'
                                         : 'text-slate-600 dark:text-slate-300'
                                     }`}
                                   >
@@ -2176,7 +2215,7 @@ function triggerAeoScheduler() {
                                 </div>
                               </div>
 
-                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
+                              <div className="gloss-subpanel mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2">
                                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                                   Day Frequency (Kitne Din Chhod Ke):
                                 </span>
@@ -2198,7 +2237,7 @@ function triggerAeoScheduler() {
                                         });
                                       }
                                     }}
-                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                                    className="gloss-input rounded-xl px-2.5 py-1 text-xs font-semibold"
                                   >
                                     {REPEAT_DAY_PRESETS.map((d) => (
                                       <option key={d} value={String(d)}>
@@ -2219,9 +2258,9 @@ function triggerAeoScheduler() {
                                         const gap = Math.max(0, Math.min(89, Math.round(Number(e.target.value) || 0)));
                                         setEditForm({ ...editForm, repeatEveryDays: String(gap + 1) });
                                       }}
-                                      className="w-16 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+                                      className="gloss-input w-16 rounded-lg px-2 py-1 font-mono text-xs font-bold"
                                     />
-                                    <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                                    <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
                                       (Every {Math.max(1, Number(editForm.repeatEveryDays) || 1)} day(s))
                                     </span>
                                     <button
@@ -2235,7 +2274,7 @@ function triggerAeoScheduler() {
                                             : '1',
                                         })
                                       }
-                                      className="rounded border border-slate-300 p-1 text-slate-500 dark:border-slate-700"
+                                      className="gloss-subpanel rounded-lg p-1 text-slate-500 dark:text-slate-300"
                                     >
                                       <X className="h-3 w-3" />
                                     </button>
@@ -2262,7 +2301,7 @@ function triggerAeoScheduler() {
                                             ),
                                           })
                                         }
-                                        className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                                        className="gloss-input w-20 rounded-xl px-2.5 py-1 font-mono text-xs font-bold"
                                       />
                                     </div>
                                     <button
@@ -2276,7 +2315,7 @@ function triggerAeoScheduler() {
                                           ),
                                         })
                                       }
-                                      className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                                      className="gloss-btn-blue inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold"
                                     >
                                       <Plus className="h-3.5 w-3.5" />
                                       Add Time
@@ -2286,10 +2325,10 @@ function triggerAeoScheduler() {
                                     {editForm.customTimes.map((tVal, idx) => (
                                       <div
                                         key={idx}
-                                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+                                        className="gloss-subpanel flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5"
                                       >
                                         <div className="min-w-0 flex-1">
-                                          <span className="block text-[10px] font-bold text-slate-500">
+                                          <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
                                             Test #{idx + 1}
                                           </span>
                                           <div className="flex items-center gap-1.5">
@@ -2302,9 +2341,9 @@ function triggerAeoScheduler() {
                                                 next[idx] = e.target.value;
                                                 setEditForm({ ...editForm, customTimes: next });
                                               }}
-                                              className="w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                                              className="gloss-input w-full rounded-lg px-1.5 py-0.5 font-mono text-xs"
                                             />
-                                            <span className="shrink-0 font-mono text-[10px] font-semibold text-blue-700 dark:text-blue-400">
+                                            <span className="shrink-0 font-mono text-[10px] font-bold text-blue-700 dark:text-yellow-300">
                                               {formatHHMM12(tVal)}
                                             </span>
                                           </div>
@@ -2318,7 +2357,7 @@ function triggerAeoScheduler() {
                                                 customTimes: editForm.customTimes.filter((_, i) => i !== idx),
                                               })
                                             }
-                                            className="p-1 text-slate-400 hover:text-red-600"
+                                            className="p-1 text-slate-400 hover:text-red-400"
                                           >
                                             <X className="h-3.5 w-3.5" />
                                           </button>
@@ -2335,7 +2374,7 @@ function triggerAeoScheduler() {
                                       type="time"
                                       value={editForm.startTime}
                                       onChange={(e) => setEditForm({ ...editForm, startTime: e.target.value })}
-                                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                      className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs"
                                     />
                                   </div>
                                   <div>
@@ -2344,7 +2383,7 @@ function triggerAeoScheduler() {
                                       type="time"
                                       value={editForm.expireTime}
                                       onChange={(e) => setEditForm({ ...editForm, expireTime: e.target.value })}
-                                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                      className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs"
                                     />
                                   </div>
                                   <div>
@@ -2355,7 +2394,7 @@ function triggerAeoScheduler() {
                                       max={1440}
                                       value={editForm.intervalMins}
                                       onChange={(e) => setEditForm({ ...editForm, intervalMins: e.target.value })}
-                                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                                      className="gloss-input w-full rounded-xl px-2.5 py-1.5 font-mono text-xs"
                                     />
                                   </div>
                                 </div>
@@ -2366,7 +2405,7 @@ function triggerAeoScheduler() {
                               <button
                                 type="submit"
                                 disabled={savingEdit}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                                className="gloss-btn-blue inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-60"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 {savingEdit ? 'Saving...' : 'Save Schedule Changes'}
@@ -2374,7 +2413,7 @@ function triggerAeoScheduler() {
                               <button
                                 type="button"
                                 onClick={() => setEditingScheduleId(null)}
-                                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                className="gloss-subpanel rounded-xl px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/10"
                               >
                                 Cancel
                               </button>
@@ -2392,7 +2431,7 @@ function triggerAeoScheduler() {
             {tab === 'tests' && (
               <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-slate-800 no-scrollbar">
+                  <div className="gloss-subpanel flex max-w-full items-center gap-1 overflow-x-auto rounded-xl p-1 no-scrollbar">
                     {[
                       { id: 'list' as const, label: 'All Published Tests' },
                       { id: 'ai_once' as const, label: 'Generate Test Now' },
@@ -2402,10 +2441,10 @@ function triggerAeoScheduler() {
                         key={sub.id}
                         type="button"
                         onClick={() => setTestSubTab(sub.id)}
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                           testSubTab === sub.id
-                            ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
-                            : 'text-slate-600 dark:text-slate-300'
+                            ? 'gloss-btn-blue'
+                            : 'text-slate-600 dark:text-slate-300 dark:hover:text-white'
                         }`}
                       >
                         {sub.label}
@@ -2425,37 +2464,37 @@ function triggerAeoScheduler() {
                       {tests.map((t) => (
                         <div
                           key={t.id}
-                          className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                          className="gloss-panel rounded-2xl p-4"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                              <p className="text-xs font-bold text-blue-700 dark:text-blue-300">
                                 {t.class_name}
                                 {t.board ? ` (${t.board})` : ''} · {t.subject} · {t.difficulty}
                               </p>
-                              <h3 className="mt-0.5 font-display text-base font-bold text-slate-900 dark:text-white">
+                              <h3 className="mt-0.5 font-display text-base font-extrabold text-slate-900 dark:text-white">
                                 {t.title}
                               </h3>
                               {t.covered_topics && (
-                                <p className="mt-0.5 text-xs text-slate-500">{t.covered_topics}</p>
+                                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-300">{t.covered_topics}</p>
                               )}
                             </div>
-                            <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-1 font-mono text-xs font-semibold dark:bg-slate-800">
+                            <span className="gloss-subpanel shrink-0 rounded-lg px-2 py-1 font-mono text-xs font-bold text-slate-800 dark:text-white">
                               {t.total_q} Q
                             </span>
                           </div>
                           {t.next_topic_info && (
-                            <p className="mt-2 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                            <p className="mt-2 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-[11px] font-medium text-blue-800 dark:border-blue-500/35 dark:bg-blue-500/15 dark:text-blue-200">
                               Next Topic Notice: {t.next_topic_info}
                             </p>
                           )}
-                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                            <span className="font-mono text-xs text-slate-500">{t.attempts_count} attempt(s)</span>
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
+                            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{t.attempts_count} attempt(s)</span>
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => void handleOpenResults(t.id)}
-                                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white dark:bg-blue-700"
+                                className="gloss-btn-gold rounded-xl px-3 py-1.5 text-xs font-bold"
                               >
                                 Leaderboard / PDF
                               </button>
@@ -2466,7 +2505,7 @@ function triggerAeoScheduler() {
                                   showNotice('success', `Removed test "${t.title}".`);
                                   void loadAll();
                                 }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-semibold text-red-600 dark:border-red-900/60"
+                                className="gloss-btn-crimson inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                                 Remove
@@ -2478,9 +2517,9 @@ function triggerAeoScheduler() {
                     </div>
 
                     {/* Desktop Table for Tests */}
-                    <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-900">
+                    <div className="gloss-panel hidden overflow-x-auto rounded-2xl md:block">
                       <table className="w-full text-left text-sm">
-                        <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-800">
+                        <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-white/15 dark:text-slate-400">
                           <tr>
                             <th className="px-4 py-3">Test & Covered Topics</th>
                             <th className="px-4 py-3">Difficulty</th>
@@ -2489,30 +2528,30 @@ function triggerAeoScheduler() {
                             <th className="px-4 py-3 text-right">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                           {tests.map((t) => (
-                            <tr key={t.id}>
+                            <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
                               <td className="px-4 py-3">
-                                <p className="font-semibold text-slate-900 dark:text-white">{t.title}</p>
-                                <p className="text-xs text-slate-500">
+                                <p className="font-bold text-slate-900 dark:text-white">{t.title}</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-300">
                                   {t.class_name}
                                   {t.board ? ` (${t.board})` : ''} · {t.subject} · {t.covered_topics || t.source}
                                 </p>
                                 {t.next_topic_info && (
-                                  <p className="mt-0.5 text-[11px] text-blue-700 dark:text-blue-400">
+                                  <p className="mt-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300">
                                     Next Topic Notice: {t.next_topic_info}
                                   </p>
                                 )}
                               </td>
-                              <td className="px-4 py-3 font-mono text-xs uppercase">{t.difficulty}</td>
-                              <td className="px-4 py-3 font-mono tabular-nums">{t.total_q}</td>
-                              <td className="px-4 py-3 font-mono tabular-nums">{t.attempts_count}</td>
+                              <td className="px-4 py-3 font-mono text-xs font-bold uppercase text-yellow-700 dark:text-yellow-300">{t.difficulty}</td>
+                              <td className="px-4 py-3 font-mono font-bold tabular-nums text-slate-900 dark:text-white">{t.total_q}</td>
+                              <td className="px-4 py-3 font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{t.attempts_count}</td>
                               <td className="px-4 py-3 text-right">
                                 <div className="inline-flex items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => void handleOpenResults(t.id)}
-                                    className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-blue-700"
+                                    className="gloss-btn-gold rounded-xl px-2.5 py-1.5 text-xs font-bold"
                                   >
                                     Leaderboard / PDF
                                   </button>
@@ -2523,7 +2562,7 @@ function triggerAeoScheduler() {
                                       showNotice('success', `Removed test "${t.title}".`);
                                       void loadAll();
                                     }}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900/60"
+                                    className="gloss-btn-crimson inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
                                     title="Remove Test"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -2542,9 +2581,11 @@ function triggerAeoScheduler() {
                 {testSubTab === 'ai_once' && (
                   <form
                     onSubmit={handleGenerateOneOffAi}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                    className="gloss-panel overflow-hidden rounded-2xl"
                   >
-                    <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                    <div className="spectrum-line" />
+                    <div className="p-5 sm:p-6">
+                    <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                       Immediate Bilingual Paper Generator
                     </h3>
                     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -2554,12 +2595,12 @@ function triggerAeoScheduler() {
                         placeholder="Test Name"
                         value={oneOffForm.title}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, title: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                       />
                       <select
                         value={oneOffForm.classId}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, classId: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                       >
                         {classes.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -2572,7 +2613,7 @@ function triggerAeoScheduler() {
                         placeholder="Or Type New Class/Exam Name"
                         value={oneOffForm.customClassName}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, customClassName: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                       />
                       <SubjectSelector
                         value={oneOffForm.subject}
@@ -2580,14 +2621,14 @@ function triggerAeoScheduler() {
                       />
                     </div>
                     {isSchoolClass7To12Selected(classes, oneOffForm.classId, oneOffForm.customClassName) && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 dark:border-blue-900/50 dark:bg-blue-950/20">
-                        <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                      <div className="gloss-subpanel mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-blue-500/35 px-3.5 py-2.5">
+                        <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
                           Education Board (Class 7–12)
                         </span>
                         <select
                           value={oneOffForm.board}
                           onChange={(e) => setOneOffForm({ ...oneOffForm, board: e.target.value })}
-                          className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold dark:border-blue-800 dark:bg-slate-950 sm:w-52"
+                          className="gloss-input rounded-xl px-3 py-1.5 text-xs font-bold sm:w-52"
                         >
                           <option value="">All / General Board</option>
                           {BOARD_OPTIONS.map((b) => (
@@ -2604,20 +2645,20 @@ function triggerAeoScheduler() {
                       placeholder="Paste numbered topic-wise syllabus (1. Topic A \n 2. Topic B ...)"
                       value={oneOffForm.syllabus}
                       onChange={(e) => setOneOffForm({ ...oneOffForm, syllabus: e.target.value })}
-                      className="mt-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                      className="gloss-input mt-4 w-full rounded-xl px-3 py-2 font-mono text-xs"
                     />
                     <textarea
                       rows={2}
                       placeholder="Optional PYQ reference / exam pattern..."
                       value={oneOffForm.pyqReference}
                       onChange={(e) => setOneOffForm({ ...oneOffForm, pyqReference: e.target.value })}
-                      className="mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                      className="gloss-input mt-3 w-full rounded-xl px-3 py-2 text-xs"
                     />
                     <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-6">
                       <select
                         value={oneOffForm.difficulty}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, difficulty: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 text-xs font-semibold"
                       >
                         {DIFFICULTY_OPTIONS.map((d) => (
                           <option key={d} value={d}>
@@ -2628,7 +2669,7 @@ function triggerAeoScheduler() {
                       <select
                         value={oneOffForm.topicsPerTest}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, topicsPerTest: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-2.5 py-2 font-mono text-xs font-semibold"
                       >
                         {TOPIC_COUNT_OPTIONS.map((n) => (
                           <option key={n} value={String(n)}>
@@ -2643,7 +2684,7 @@ function triggerAeoScheduler() {
                         value={oneOffForm.questionCount}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, questionCount: e.target.value })}
                         placeholder="MCQs"
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 font-mono text-xs"
                       />
                       <input
                         type="number"
@@ -2651,7 +2692,7 @@ function triggerAeoScheduler() {
                         value={oneOffForm.marksPerQ}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, marksPerQ: e.target.value })}
                         placeholder="+Marks"
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 font-mono text-xs"
                       />
                       <input
                         type="number"
@@ -2659,7 +2700,7 @@ function triggerAeoScheduler() {
                         value={oneOffForm.negMarks}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, negMarks: e.target.value })}
                         placeholder="-Neg"
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 font-mono text-xs"
                       />
                       <input
                         type="number"
@@ -2667,14 +2708,14 @@ function triggerAeoScheduler() {
                         value={oneOffForm.durationMins}
                         onChange={(e) => setOneOffForm({ ...oneOffForm, durationMins: e.target.value })}
                         placeholder="Mins"
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 font-mono text-xs"
                       />
                     </div>
                     <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <button
                         type="submit"
                         disabled={aiRunning}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 sm:w-auto"
+                        className="gloss-btn-emerald inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-60 sm:w-auto"
                       >
                         <Sparkles className="h-4 w-4" />
                         {aiRunning ? 'Generating Bilingual Paper...' : 'Generate & Publish Live Now'}
@@ -2683,15 +2724,18 @@ function triggerAeoScheduler() {
                         1–25 MCQs = 1 server request. Supports book-style Math ($...$), Chemistry ($\ce{'{...}'}$), and 2D structures ([chem:c1ccccc1]).
                       </p>
                     </div>
+                    </div>
                   </form>
                 )}
 
                 {testSubTab === 'json' && (
                   <form
                     onSubmit={handleImportJson}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                    className="gloss-panel overflow-hidden rounded-2xl"
                   >
-                    <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                    <div className="spectrum-line" />
+                    <div className="p-5 sm:p-6">
+                    <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                       Manual JSON Test Import
                     </h3>
                     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -2701,12 +2745,12 @@ function triggerAeoScheduler() {
                         placeholder="Test Name"
                         value={jsonForm.title}
                         onChange={(e) => setJsonForm({ ...jsonForm, title: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                       />
                       <select
                         value={jsonForm.classId}
                         onChange={(e) => setJsonForm({ ...jsonForm, classId: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                       >
                         {classes.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -2719,7 +2763,7 @@ function triggerAeoScheduler() {
                         placeholder="Or Type New Class/Exam Name"
                         value={jsonForm.customClassName}
                         onChange={(e) => setJsonForm({ ...jsonForm, customClassName: e.target.value })}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                       />
                       <SubjectSelector
                         value={jsonForm.subject}
@@ -2727,14 +2771,14 @@ function triggerAeoScheduler() {
                       />
                     </div>
                     {isSchoolClass7To12Selected(classes, jsonForm.classId, jsonForm.customClassName) && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 dark:border-blue-900/50 dark:bg-blue-950/20">
-                        <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
+                      <div className="gloss-subpanel mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-blue-500/35 px-3.5 py-2.5">
+                        <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
                           Education Board (Class 7–12)
                         </span>
                         <select
                           value={jsonForm.board}
                           onChange={(e) => setJsonForm({ ...jsonForm, board: e.target.value })}
-                          className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold dark:border-blue-800 dark:bg-slate-950 sm:w-52"
+                          className="gloss-input rounded-xl px-3 py-1.5 text-xs font-bold sm:w-52"
                         >
                           <option value="">All / General Board</option>
                           {BOARD_OPTIONS.map((b) => (
@@ -2751,14 +2795,15 @@ function triggerAeoScheduler() {
                       placeholder='[{"en":"...","hi":"...","options_en":["A","B","C","D"],"options_hi":["A","B","C","D"],"ans":0,"explanation":"..."}]'
                       value={jsonForm.jsonText}
                       onChange={(e) => setJsonForm({ ...jsonForm, jsonText: e.target.value })}
-                      className="mt-4 w-full rounded-lg border border-slate-300 bg-white p-3 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                      className="gloss-input mt-4 w-full rounded-xl p-3 font-mono text-xs"
                     />
                     <button
                       type="submit"
-                      className="mt-4 w-full rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:w-auto"
+                      className="gloss-btn-blue mt-4 w-full rounded-xl px-5 py-2.5 text-sm font-bold sm:w-auto"
                     >
                       Publish JSON Test
                     </button>
+                    </div>
                   </form>
                 )}
               </div>
@@ -2769,9 +2814,11 @@ function triggerAeoScheduler() {
               <div className="space-y-6">
                 <form
                   onSubmit={handleCreateClass}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                  className="gloss-panel overflow-hidden rounded-2xl"
                 >
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  <div className="spectrum-line" />
+                  <div className="p-5 sm:p-6">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                     Add New Class or Exam Category
                   </h2>
                   <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -2781,7 +2828,7 @@ function triggerAeoScheduler() {
                       placeholder="Display Name (e.g. BPSC TRE Science)"
                       value={newClass.name}
                       onChange={(e) => setNewClass({ ...newClass, name: e.target.value })}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                     />
                     <input
                       type="text"
@@ -2789,23 +2836,24 @@ function triggerAeoScheduler() {
                       placeholder="Short Code (e.g. BPSC-SCI)"
                       value={newClass.code}
                       onChange={(e) => setNewClass({ ...newClass, code: e.target.value })}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-base sm:text-sm uppercase dark:border-slate-700 dark:bg-slate-950"
+                      className="gloss-input rounded-xl px-3 py-2 font-mono text-base sm:text-sm uppercase"
                     />
                     <input
                       type="text"
                       placeholder="Description"
                       value={newClass.description}
                       onChange={(e) => setNewClass({ ...newClass, description: e.target.value })}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:w-auto"
+                    className="gloss-btn-blue mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold sm:w-auto"
                   >
                     <FolderPlus className="h-4 w-4" />
                     Add Class / Exam
                   </button>
+                  </div>
                 </form>
 
                 {/* Mobile Cards for Classes */}
@@ -2813,11 +2861,11 @@ function triggerAeoScheduler() {
                   {classes.map((c) => (
                     <div
                       key={c.id}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                      className="gloss-panel flex items-center justify-between gap-3 rounded-2xl p-4"
                     >
                       <div className="min-w-0">
-                        <p className="font-semibold text-slate-900 dark:text-white">{c.name}</p>
-                        <p className="mt-0.5 font-mono text-xs text-slate-500">
+                        <p className="font-bold text-slate-900 dark:text-white">{c.name}</p>
+                        <p className="mt-0.5 font-mono text-xs text-slate-500 dark:text-slate-300">
                           {c.code} · {c.student_count ?? 0} students · {c.test_count ?? 0} tests
                         </p>
                       </div>
@@ -2833,7 +2881,11 @@ function triggerAeoScheduler() {
                             onRefreshPublicConfig();
                             void loadAll();
                           }}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700"
+                          className={`rounded-xl px-2.5 py-1.5 text-xs font-bold ${
+                            c.is_active === 1
+                              ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+                              : 'gloss-subpanel text-slate-500 dark:text-slate-400'
+                          }`}
                         >
                           {c.is_active === 1 ? 'Active' : 'Disabled'}
                         </button>
@@ -2845,7 +2897,7 @@ function triggerAeoScheduler() {
                               onRefreshPublicConfig();
                               void loadAll();
                             }}
-                            className="p-1.5 text-red-600"
+                            className="p-1.5 text-red-600 dark:text-red-400"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -2856,9 +2908,9 @@ function triggerAeoScheduler() {
                 </div>
 
                 {/* Desktop Table for Classes */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-900">
+                <div className="gloss-panel hidden overflow-x-auto rounded-2xl md:block">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-800">
+                    <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-white/15 dark:text-slate-400">
                       <tr>
                         <th className="px-4 py-3">Class / Exam</th>
                         <th className="px-4 py-3">Code</th>
@@ -2867,13 +2919,13 @@ function triggerAeoScheduler() {
                         <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                       {classes.map((c) => (
-                        <tr key={c.id}>
-                          <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">{c.name}</td>
-                          <td className="px-4 py-3 font-mono text-xs">{c.code}</td>
-                          <td className="px-4 py-3 font-mono tabular-nums">{c.student_count ?? 0}</td>
-                          <td className="px-4 py-3 font-mono tabular-nums">{c.test_count ?? 0}</td>
+                        <tr key={c.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
+                          <td className="px-4 py-3 font-bold text-slate-900 dark:text-white">{c.name}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-blue-700 dark:text-blue-300">{c.code}</td>
+                          <td className="px-4 py-3 font-mono font-bold tabular-nums text-slate-800 dark:text-white">{c.student_count ?? 0}</td>
+                          <td className="px-4 py-3 font-mono font-bold tabular-nums text-yellow-700 dark:text-yellow-300">{c.test_count ?? 0}</td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center gap-2">
                               <button
@@ -2887,7 +2939,11 @@ function triggerAeoScheduler() {
                                   onRefreshPublicConfig();
                                   void loadAll();
                                 }}
-                                className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold dark:border-slate-700"
+                                className={`rounded-xl px-2.5 py-1 text-xs font-bold ${
+                                  c.is_active === 1
+                                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                    : 'gloss-subpanel text-slate-500 dark:text-slate-400'
+                                }`}
                               >
                                 {c.is_active === 1 ? 'Active' : 'Disabled'}
                               </button>
@@ -2899,7 +2955,7 @@ function triggerAeoScheduler() {
                                     onRefreshPublicConfig();
                                     void loadAll();
                                   }}
-                                  className="p-1 text-red-600"
+                                  className="p-1 text-red-600 hover:text-red-400 dark:text-red-400"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
@@ -2917,7 +2973,7 @@ function triggerAeoScheduler() {
             {/* TAB 5: STUDENT DATABASE */}
             {tab === 'students' && (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                <div className="gloss-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
                   <div className="flex flex-1 flex-wrap items-center gap-3">
                     <div className="relative min-w-[200px] flex-1">
                       <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
@@ -2926,13 +2982,13 @@ function triggerAeoScheduler() {
                         value={studentQuery}
                         onChange={(e) => setStudentQuery(e.target.value)}
                         placeholder="Search name, email, school, WhatsApp..."
-                        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl py-2 pl-9 pr-3 text-base sm:text-sm"
                       />
                     </div>
                     <select
                       value={studentClassFilter}
                       onChange={(e) => setStudentClassFilter(e.target.value)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="gloss-input rounded-xl px-3 py-2 text-base sm:text-sm"
                     >
                       <option value="all">All Classes</option>
                       {classes.map((c) => (
@@ -2946,7 +3002,7 @@ function triggerAeoScheduler() {
                   <button
                     type="button"
                     onClick={() => exportStudentsToExcel(filteredStudents, settings.branding)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 sm:w-auto whitespace-nowrap"
+                    className="gloss-btn-emerald inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold sm:w-auto whitespace-nowrap"
                   >
                     <FileSpreadsheet className="h-4 w-4" />
                     Download Excel (.xlsx)
@@ -2956,27 +3012,27 @@ function triggerAeoScheduler() {
                 {/* Mobile Cards for Students */}
                 <div className="space-y-3 md:hidden">
                   {filteredStudents.length === 0 ? (
-                    <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+                    <div className="gloss-panel rounded-2xl p-6 text-center text-sm text-slate-500 dark:text-slate-400">
                       No verified students match this filter yet.
                     </div>
                   ) : (
                     filteredStudents.map((s) => (
                       <div
                         key={s.id}
-                        className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+                        className="gloss-panel rounded-2xl p-4"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <p className="font-semibold text-slate-900 dark:text-white">{s.name}</p>
-                            <p className="text-xs text-slate-500">{s.school} · {s.class_name}</p>
+                            <p className="font-bold text-slate-900 dark:text-white">{s.name}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-300">{s.school} · {s.class_name}</p>
                           </div>
-                          <span className="rounded-lg bg-blue-50 px-2 py-0.5 font-mono text-xs font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                          <span className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300">
                             {s.tests_taken} tests
                           </span>
                         </div>
                         <div className="mt-2.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
                           <p className="truncate">{s.email}</p>
-                          <p className="font-mono">WA: {s.whatsapp} · Guardian: {s.guardian_phone}</p>
+                          <p className="font-mono text-emerald-700 dark:text-emerald-300">WA: {s.whatsapp} · Guardian: {s.guardian_phone}</p>
                         </div>
                       </div>
                     ))
@@ -2984,9 +3040,9 @@ function triggerAeoScheduler() {
                 </div>
 
                 {/* Desktop Table for Students */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block dark:border-slate-800 dark:bg-slate-900">
+                <div className="gloss-panel hidden overflow-x-auto rounded-2xl md:block">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-slate-800">
+                    <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-white/15 dark:text-slate-400">
                       <tr>
                         <th className="px-4 py-3">Student</th>
                         <th className="px-4 py-3">Class</th>
@@ -2996,28 +3052,28 @@ function triggerAeoScheduler() {
                         <th className="px-4 py-3">Avg Acc.</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                       {filteredStudents.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
+                          <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                             No verified students match this filter yet.
                           </td>
                         </tr>
                       ) : (
                         filteredStudents.map((s) => (
-                          <tr key={s.id}>
+                          <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
                             <td className="px-4 py-3">
-                              <p className="font-semibold text-slate-900 dark:text-white">{s.name}</p>
-                              <p className="text-xs text-slate-500">{s.school}</p>
+                              <p className="font-bold text-slate-900 dark:text-white">{s.name}</p>
+                              <p className="text-xs text-slate-500 dark:text-slate-300">{s.school}</p>
                             </td>
-                            <td className="px-4 py-3 text-xs font-medium">{s.class_name}</td>
+                            <td className="px-4 py-3 text-xs font-semibold text-blue-700 dark:text-blue-300">{s.class_name}</td>
                             <td className="px-4 py-3 text-xs">
-                              <p>{s.email}</p>
-                              <p className="font-mono text-slate-500">{s.whatsapp}</p>
+                              <p className="text-slate-800 dark:text-slate-200">{s.email}</p>
+                              <p className="font-mono text-emerald-700 dark:text-emerald-300">{s.whatsapp}</p>
                             </td>
-                            <td className="px-4 py-3 font-mono text-xs">{s.guardian_phone}</td>
-                            <td className="px-4 py-3 font-mono tabular-nums">{s.tests_taken}</td>
-                            <td className="px-4 py-3 font-mono tabular-nums">{s.avg_accuracy ?? 0}%</td>
+                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{s.guardian_phone}</td>
+                            <td className="px-4 py-3 font-mono font-bold tabular-nums text-white">{s.tests_taken}</td>
+                            <td className="px-4 py-3 font-mono font-bold tabular-nums text-yellow-700 dark:text-yellow-300">{s.avg_accuracy ?? 0}%</td>
                           </tr>
                         ))
                       )}
@@ -3032,23 +3088,25 @@ function triggerAeoScheduler() {
               <div className="space-y-6">
                 <form
                   onSubmit={handleSaveSettings}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                  className="gloss-panel overflow-hidden rounded-2xl"
                 >
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  <div className="spectrum-line" />
+                  <div className="p-5 sm:p-6">
+                  <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                     Portal Branding & Google Apps Script Bridge
                   </h2>
                   <div className="mt-4 space-y-4">
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">Organization / Olympiad Title</label>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">Organization / Olympiad Title</label>
                       <input
                         type="text"
                         value={settings.branding}
                         onChange={(e) => setSettings({ ...settings, branding: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-3 py-2 text-base sm:text-sm"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-semibold">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                         Optional Google Apps Script Web App URL (for sending Emails via your Gmail)
                       </label>
                       <input
@@ -3056,75 +3114,76 @@ function triggerAeoScheduler() {
                         placeholder="https://script.google.com/macros/s/.../exec"
                         value={settings.appsScriptWebhookUrl}
                         onChange={(e) => setSettings({ ...settings, appsScriptWebhookUrl: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                        className="gloss-input w-full rounded-xl px-3 py-2 font-mono text-xs"
                       />
                     </div>
                   </div>
+                  <button
+                    type="submit"
+                    className="gloss-btn-blue mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold sm:w-auto"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Save Configuration
+                  </button>
+                  </div>
+                </form>
+
+                <form
+                  onSubmit={handleSendTestEmail}
+                  className="gloss-panel rounded-2xl p-5 sm:p-6"
+                >
+                  <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                    Test Email Delivery (Verify Apps Script / Gateway)
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Current Email Mode: <strong className="uppercase text-blue-700 dark:text-blue-300">{gateway.emailMode}</strong>. Save your Apps Script URL above first, then send a 1-click test email.
+                  </p>
+                  <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                    <input
+                      type="email"
+                      required
+                      placeholder="your-email@gmail.com"
+                      value={testEmailTo}
+                      onChange={(e) => setTestEmailTo(e.target.value)}
+                      className="gloss-input flex-1 rounded-xl px-3 py-2 text-base sm:text-sm"
+                    />
                     <button
                       type="submit"
-                      className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:w-auto"
+                      disabled={testingEmail}
+                      className="gloss-btn-emerald inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-60"
                     >
-                      <CheckCircle2 className="h-4 w-4" />
-                      Save Configuration
+                      {testingEmail ? 'Sending...' : 'Send Test Email'}
                     </button>
-                  </form>
-
-                  <form
-                    onSubmit={handleSendTestEmail}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
-                  >
-                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
-                      Test Email Delivery (Verify Apps Script / Gateway)
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Current Email Mode: <strong className="uppercase text-slate-800 dark:text-slate-200">{gateway.emailMode}</strong>. Save your Apps Script URL above first, then send a 1-click test email.
-                    </p>
-                    <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-                      <input
-                        type="email"
-                        required
-                        placeholder="your-email@gmail.com"
-                        value={testEmailTo}
-                        onChange={(e) => setTestEmailTo(e.target.value)}
-                        className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-slate-700 dark:bg-slate-950"
-                      />
-                      <button
-                        type="submit"
-                        disabled={testingEmail}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-                      >
-                        {testingEmail ? 'Sending...' : 'Send Test Email'}
-                      </button>
-                    </div>
-                  </form>
+                  </div>
+                </form>
 
                 {/* Database Persistence & Anti-Reset Cloud Backup */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+                <div className="gloss-panel rounded-2xl p-5 sm:p-6">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
                         <HardDrive className="h-5 w-5 text-blue-700 dark:text-blue-400" />
-                        <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                        <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                           Database Persistence &amp; Cloud Backup (Anti-Reset)
                         </h3>
                       </div>
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                         Storage Mode:{' '}
-                        <strong className={storageInfo.isPersistentDisk ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
+                        <strong className={storageInfo.isPersistentDisk ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-yellow-300'}>
                           {storageInfo.isPersistentDisk ? 'Persistent Disk Active' : 'Temporary Container Disk'}
                         </strong>{' '}
                         · Env Backup URL:{' '}
-                        <strong className={storageInfo.appsScriptEnvConfigured ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
+                        <strong className={storageInfo.appsScriptEnvConfigured ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-yellow-300'}>
                           {storageInfo.appsScriptEnvConfigured ? 'Configured in Render Env' : 'Not in Server Env'}
                         </strong>
                       </p>
                       {cloudBackupStatus.lastSyncAt && (
-                        <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                        <p className="mt-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                           Last Google Drive Cloud Sync: {new Date(cloudBackupStatus.lastSyncAt).toLocaleString('en-IN')}
                         </p>
                       )}
                       {cloudBackupStatus.lastError && (
-                        <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
+                        <p className="mt-1 text-[11px] font-semibold text-red-600 dark:text-red-400">
                           Last Cloud Sync Note: {cloudBackupStatus.lastError}
                         </p>
                       )}
@@ -3136,14 +3195,14 @@ function triggerAeoScheduler() {
                       type="button"
                       disabled={backupBusy !== null}
                       onClick={() => void handleDownloadBackup()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      className="gloss-subpanel inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:text-white dark:hover:bg-white/10"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      <Download className="h-3.5 w-3.5 text-blue-500 dark:text-blue-300" />
                       {backupBusy === 'export' ? 'Exporting...' : 'Download Full Backup (.json)'}
                     </button>
 
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                      <Upload className="h-3.5 w-3.5" />
+                    <label className="gloss-subpanel inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100 dark:text-white dark:hover:bg-white/10">
+                      <Upload className="h-3.5 w-3.5 text-yellow-600 dark:text-yellow-300" />
                       <span>{backupBusy === 'restore' ? 'Restoring...' : 'Restore from .json File'}</span>
                       <input
                         type="file"
@@ -3158,7 +3217,7 @@ function triggerAeoScheduler() {
                       type="button"
                       disabled={backupBusy !== null}
                       onClick={() => void handleCloudSyncNow()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                      className="gloss-btn-blue inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-60"
                     >
                       <Cloud className="h-3.5 w-3.5" />
                       {backupBusy === 'cloud_sync' ? 'Syncing Drive...' : 'Sync Backup to Google Drive'}
@@ -3168,27 +3227,27 @@ function triggerAeoScheduler() {
                       type="button"
                       disabled={backupBusy !== null}
                       onClick={() => void handleCloudRestoreNow()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                      className="gloss-btn-emerald inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold disabled:opacity-60"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       {backupBusy === 'cloud_restore' ? 'Restoring Drive...' : 'Restore from Google Drive'}
                     </button>
                   </div>
 
-                  <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    Tip for Render Free Tier: Deploy the updated <code className="font-mono font-semibold">Code.gs</code> below, add{' '}
-                    <code className="font-mono font-semibold">APPS_SCRIPT_WEBHOOK_URL</code> in Render Environment Variables, and enable the 5-minute{' '}
-                    <code className="font-mono font-semibold">triggerAeoScheduler</code> trigger in Apps Script. Every generated test &amp; schedule will auto-save to Google Drive and auto-restore on server restart.
+                  <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    Tip for Render Free Tier: Deploy the updated <code className="font-mono font-semibold text-yellow-700 dark:text-yellow-300">Code.gs</code> below, add{' '}
+                    <code className="font-mono font-semibold text-blue-700 dark:text-blue-300">APPS_SCRIPT_WEBHOOK_URL</code> in Render Environment Variables, and enable the 5-minute{' '}
+                    <code className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">triggerAeoScheduler</code> trigger in Apps Script. Every generated test &amp; schedule will auto-save to Google Drive and auto-restore on server restart.
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+                <div className="gloss-panel rounded-2xl p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                      <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
                         Ready-to-Use Google Apps Script (Code.gs — Email + Drive Auto-Backup + Scheduler)
                       </h3>
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                         Paste into script.google.com → Deploy → New deployment (or Manage deployments → Edit → New version) → Web App (Execute as: Me, Who has access: Anyone).
                       </p>
                     </div>
@@ -3198,13 +3257,13 @@ function triggerAeoScheduler() {
                         void navigator.clipboard.writeText(appsScriptSnippet);
                         showNotice('success', 'Google Apps Script copied to clipboard.');
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700"
+                      className="gloss-btn-gold inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       Copy Script
                     </button>
                   </div>
-                  <pre className="mt-4 overflow-x-auto rounded-xl bg-slate-950 p-4 font-mono text-xs text-emerald-300">
+                  <pre className="mt-4 overflow-x-auto rounded-2xl border border-white/10 bg-[#03050a] p-4 font-mono text-xs text-emerald-300">
                     {appsScriptSnippet}
                   </pre>
                 </div>
@@ -3217,7 +3276,7 @@ function triggerAeoScheduler() {
       {/* Mobile Native App BOTTOM Navigation Bar for Admin (All 6 Tabs at Bottom) */}
       <nav
         aria-label="Admin Mobile Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-6 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="gloss-header fixed bottom-0 inset-x-0 z-40 grid grid-cols-6 border-t border-slate-200 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-white/10"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -3232,7 +3291,7 @@ function triggerAeoScheduler() {
               }}
               className={`flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] transition-colors ${
                 active
-                  ? 'font-bold text-blue-700 dark:text-blue-400'
+                  ? 'font-extrabold text-blue-700 dark:text-blue-400'
                   : 'font-medium text-slate-500 dark:text-slate-400'
               }`}
             >
@@ -3245,14 +3304,15 @@ function triggerAeoScheduler() {
 
       {/* Results & Export Modal */}
       {resultsModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 p-0 sm:items-center sm:p-4">
-          <div className="max-h-[85vh] w-full max-w-4xl overflow-hidden rounded-t-2xl border border-slate-200 bg-white sm:rounded-2xl dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:px-6">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="gloss-panel max-h-[85vh] w-full max-w-4xl overflow-hidden rounded-t-3xl sm:rounded-3xl">
+            <div className="spectrum-line" />
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-white/15 sm:px-6">
               <div className="min-w-0">
-                <h3 className="truncate font-display text-base font-bold text-slate-900 dark:text-white sm:text-lg">
+                <h3 className="truncate font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
                   {resultsModal.test.title} — Merit List
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {resultsModal.test.class_name} · {resultsModal.results.length} submission(s)
                 </p>
               </div>
@@ -3262,7 +3322,7 @@ function triggerAeoScheduler() {
                   onClick={() =>
                     exportTestResultsToPdf(settings.branding, resultsModal.test, resultsModal.results)
                   }
-                  className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 sm:px-3"
+                  className="gloss-btn-blue inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold sm:px-3"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   PDF
@@ -3270,7 +3330,7 @@ function triggerAeoScheduler() {
                 <button
                   type="button"
                   onClick={() => exportTestResultsToExcel(resultsModal.test, resultsModal.results)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 sm:px-3"
+                  className="gloss-btn-emerald inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold sm:px-3"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Excel
@@ -3278,7 +3338,7 @@ function triggerAeoScheduler() {
                 <button
                   type="button"
                   onClick={() => setResultsModal(null)}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -3287,10 +3347,10 @@ function triggerAeoScheduler() {
 
             <div className="max-h-[65vh] overflow-y-auto p-4 sm:p-6">
               {resultsModal.results.length === 0 ? (
-                <p className="text-center text-sm text-slate-500">No students have submitted this test yet.</p>
+                <p className="text-center text-sm text-slate-500 dark:text-slate-400">No students have submitted this test yet.</p>
               ) : (
                 <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800">
+                  <thead className="border-b border-slate-200 text-xs text-slate-500 dark:border-white/15 dark:text-slate-400">
                     <tr>
                       <th className="py-2 pr-2 sm:pr-3">Rank</th>
                       <th className="py-2 pr-2 sm:pr-3">Student</th>
@@ -3300,18 +3360,20 @@ function triggerAeoScheduler() {
                       <th className="hidden py-2 sm:table-cell">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                     {resultsModal.results.map((r, idx) => (
                       <tr key={r.id}>
-                        <td className="py-2.5 pr-2 font-mono font-bold tabular-nums sm:pr-3">#{r.rank ?? idx + 1}</td>
-                        <td className="py-2.5 pr-2 sm:pr-3">
-                          <p className="font-semibold text-slate-900 dark:text-white">{r.student_name}</p>
-                          <p className="text-[11px] text-slate-500">{r.school}</p>
+                        <td className="py-2.5 pr-2 font-mono font-extrabold tabular-nums text-yellow-700 dark:text-yellow-300 sm:pr-3">
+                          #{r.rank ?? idx + 1}
                         </td>
-                        <td className="hidden py-2.5 pr-3 text-xs sm:table-cell">{r.email}</td>
-                        <td className="py-2.5 pr-2 font-mono font-semibold tabular-nums sm:pr-3">{r.score}</td>
-                        <td className="py-2.5 pr-2 font-mono tabular-nums sm:pr-3">{r.accuracy}%</td>
-                        <td className="hidden py-2.5 text-xs sm:table-cell">{r.status}</td>
+                        <td className="py-2.5 pr-2 sm:pr-3">
+                          <p className="font-bold text-slate-900 dark:text-white">{r.student_name}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{r.school}</p>
+                        </td>
+                        <td className="hidden py-2.5 pr-3 text-xs text-slate-600 dark:text-slate-300 sm:table-cell">{r.email}</td>
+                        <td className="py-2.5 pr-2 font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300 sm:pr-3">{r.score}</td>
+                        <td className="py-2.5 pr-2 font-mono font-bold tabular-nums text-blue-700 dark:text-blue-300 sm:pr-3">{r.accuracy}%</td>
+                        <td className="hidden py-2.5 text-xs text-slate-600 dark:text-slate-300 sm:table-cell">{r.status}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -137,7 +137,7 @@ const ChemStructureSvg: React.FC<{
           overlapSensitivity: 0.42,
           overlapResolutionIterations: 2,
           compactDrawing: false,
-          fontFamily: "'Plus Jakarta Sans', 'DM Sans', sans-serif",
+          fontFamily: "'Manrope', 'Outfit', sans-serif",
           fontSizeLarge: compact ? 10 : 12,
           fontSizeSmall: compact ? 6.5 : 8,
           padding: compact ? 10 : 14,
@@ -146,7 +146,7 @@ const ChemStructureSvg: React.FC<{
         {
           scale: 1,
           fontSize: compact ? 9 : 11,
-          fontFamily: "'Plus Jakarta Sans', 'DM Sans', sans-serif",
+          fontFamily: "'Manrope', 'Outfit', sans-serif",
           spacing: 12,
           plus: { size: 9, thickness: 1.4 },
           arrow: { length: 42, headSize: 5.5, thickness: 1.4, margin: 6 },
@@ -184,7 +184,7 @@ const ChemStructureSvg: React.FC<{
 
   if (failed || !cleanSmiles) {
     return (
-      <span className="mx-1 inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+      <span className="mx-1 inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800 dark:border-white/15 dark:bg-white/5 dark:text-slate-200">
         {caption ? `${caption} (${cleanSmiles})` : cleanSmiles}
       </span>
     );
@@ -194,8 +194,8 @@ const ChemStructureSvg: React.FC<{
     <span
       className={
         block
-          ? 'my-2.5 flex w-fit max-w-full flex-col items-center rounded-xl border border-slate-200 bg-white/95 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/95'
-          : 'mx-1.5 my-1 inline-flex max-w-full flex-col items-center rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 align-middle dark:border-slate-700 dark:bg-slate-900/95'
+          ? 'my-2.5 flex w-fit max-w-full flex-col items-center rounded-xl border border-slate-200 bg-white/95 px-4 py-2.5 dark:border-white/15 dark:bg-[#090e1b]'
+          : 'mx-1.5 my-1 inline-flex max-w-full flex-col items-center rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 align-middle dark:border-white/15 dark:bg-[#090e1b]'
       }
     >
       <svg
