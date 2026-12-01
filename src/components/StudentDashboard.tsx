@@ -64,9 +64,8 @@ export default function StudentDashboard({
     entries: LeaderboardEntry[];
   } | null>(null);
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (silent = false) => {
     try {
-      setError('');
       const data = await apiRequest<{
         tests: StudentTestSummary[];
         notifications: NotificationItem[];
@@ -74,6 +73,7 @@ export default function StudentDashboard({
         classes?: ExamClass[];
         student?: StudentProfile;
       }>('/api/student/dashboard', { token });
+      setError('');
       setTests(data.tests);
       setNotifications(data.notifications);
       setSchedules(data.upcomingSchedules);
@@ -84,15 +84,17 @@ export default function StudentDashboard({
         onUpdateStudent(data.student);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Unable to load dashboard.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    void loadDashboard();
-    const poll = setInterval(() => void loadDashboard(), 20000);
+    void loadDashboard(false);
+    const poll = setInterval(() => void loadDashboard(true), 20000);
     const ticker = setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
       clearInterval(poll);
@@ -130,7 +132,7 @@ export default function StudentDashboard({
         onUpdateStudent(res.student);
         setSwitchNotice(`Exam / Class switched to ${res.student.class_name}.`);
       }
-      await loadDashboard();
+      await loadDashboard(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to switch exam track.');
     } finally {

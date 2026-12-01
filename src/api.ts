@@ -31,6 +31,9 @@ export async function apiRequest<T>(
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('Request timed out. The server took too long to respond.');
     }
+    if (err instanceof TypeError) {
+      throw new Error('Unable to connect to the server (offline or restarting). Please try again in a few seconds.');
+    }
     throw err;
   } finally {
     window.clearTimeout(timer);
