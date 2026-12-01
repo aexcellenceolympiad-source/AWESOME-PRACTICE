@@ -14,6 +14,7 @@ import {
   FolderPlus,
   HardDrive,
   Layers,
+  MessageSquare,
   PauseCircle,
   Pencil,
   Play,
@@ -23,8 +24,10 @@ import {
   RotateCcw,
   Search,
   Settings2,
+  Share2,
   Sparkles,
   Trash2,
+  Unlock,
   Upload,
   X,
 } from 'lucide-react';
@@ -35,6 +38,7 @@ import {
   exportTestResultsToPdf,
 } from '../utils/exports';
 import type {
+  AdminEditableQuestion,
   AdminStudentRecord,
   AdminTestRecord,
   AutomationLog,
@@ -423,9 +427,20 @@ export default function AdminMissionControl({
   // Classes creation
   const [newClass, setNewClass] = useState({ name: '', code: '', description: '' });
 
-  // Students filters
+  // Students filters & action states
   const [studentQuery, setStudentQuery] = useState('');
   const [studentClassFilter, setStudentClassFilter] = useState('all');
+  const [confirmDeleteStudentId, setConfirmDeleteStudentId] = useState<number | null>(null);
+  const [studentBusyId, setStudentBusyId] = useState<number | null>(null);
+
+  // Paper & Question Editor modal state
+  const [paperEditorModal, setPaperEditorModal] = useState<{
+    test: AdminTestRecord;
+    questions: AdminEditableQuestion[];
+  } | null>(null);
+  const [editingQuestionId, setEditingQuestionId] = useState<number | null>(null);
+  const [questionDraft, setQuestionDraft] = useState<AdminEditableQuestion | null>(null);
+  const [savingPaperEdit, setSavingPaperEdit] = useState(false);
 
   const showNotice = (type: 'success' | 'error', text: string) => {
     setBanner({ type, text });
@@ -905,6 +920,122 @@ export default function AdminMissionControl({
     } catch (err) {
       showNotice('error', err instanceof Error ? err.message : 'Failed to load results.');
     }
+  };
+
+  const handleOpenPaperEditor = async (testId: number) => {
+    try {
+      const data = await apiRequest<{ test: AdminTestRecord; questions: AdminEditableQuestion[] }>(
+        `/api/admin/tests/${testId}/questions`,
+        { token }
+      );
+      setPaperEditorModal(data);
+      setEditingQuestionId(null);
+      setQuestionDraft(null);
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Failed to load paper questions.');
+    }
+  };
+
+  const handleSaveTestMeta = async () => {
+    if (!paperEditorModal) return;
+    setSavingPaperEdit(true);
+    try {
+      const t = paperEditorModal.test;
+      await apiRequest(`/api/admin/tests/${t.id}`, {
+        method: 'PATCH',
+        token,
+        body: {
+          title: t.title,
+          subject: t.subject,
+          difficulty: t.difficulty,
+          marksPerQ: Number(t.marks_per_q),
+          negMarks: Number(t.neg_marks),
+          durationMins: Number(t.duration_mins),
+        },
+      });
+      showNotice('success', `Updated test settings for "${t.title}".`);
+      void loadAll();
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Failed to update test.');
+    } finally {
+      setSavingPaperEdit(false);
+    }
+  };
+
+  const handleSaveEditedQuestion = async () => {
+    if (!questionDraft || !paperEditorModal) return;
+    setSavingPaperEdit(true);
+    try {
+      await apiRequest(`/api/admin/questions/${questionDraft.id}`, {
+        method: 'PATCH',
+        token,
+        body: {
+          topic: questionDraft.topic,
+          en: questionDraft.en,
+          hi: questionDraft.hi,
+          options_en: questionDraft.options_en,
+          options_hi: questionDraft.options_hi,
+          ans: questionDraft.ans,
+          explanation_en: questionDraft.explanation_en,
+          explanation_hi: questionDraft.explanation_hi,
+        },
+      });
+      setPaperEditorModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              questions: prev.questions.map((q) => (q.id === questionDraft.id ? questionDraft : q)),
+            }
+          : prev
+      );
+      setEditingQuestionId(null);
+      setQuestionDraft(null);
+      showNotice('success', 'Question & answer key saved.');
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Failed to save question.');
+    } finally {
+      setSavingPaperEdit(false);
+    }
+  };
+
+  const handleAdminStudentPatch = async (
+    studentId: number,
+    patch: { classId?: number; resetDeviceLock?: boolean },
+    successMsg: string
+  ) => {
+    setStudentBusyId(studentId);
+    try {
+      await apiRequest(`/api/admin/students/${studentId}`, {
+        method: 'PATCH',
+        token,
+        body: patch,
+      });
+      showNotice('success', successMsg);
+      void loadAll();
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Could not update student.');
+    } finally {
+      setStudentBusyId(null);
+    }
+  };
+
+  const handleDeleteStudent = async (studentId: number, studentName: string) => {
+    setStudentBusyId(studentId);
+    try {
+      await apiRequest(`/api/admin/students/${studentId}`, { method: 'DELETE', token });
+      setConfirmDeleteStudentId(null);
+      showNotice('success', `Removed student "${studentName}".`);
+      void loadAll();
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Could not remove student.');
+    } finally {
+      setStudentBusyId(null);
+    }
+  };
+
+  const buildTestWhatsappHref = (t: AdminTestRecord) => {
+    const text = `📝 *${t.title}* (${t.class_name})\nSubject: ${t.subject} | ${t.difficulty}\nQuestions: ${t.total_q} MCQs | Duration: ${t.duration_mins} Mins\n\nAttempt LIVE now on ${settings.branding}:\n${window.location.origin}`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
 
   const handleCreateClass = async (e: React.FormEvent) => {
@@ -2488,9 +2619,26 @@ function triggerAeoScheduler() {
                               Next Topic Notice: {t.next_topic_info}
                             </p>
                           )}
-                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
                             <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{t.attempts_count} attempt(s)</span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <a
+                                href={buildTestWhatsappHref(t)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="gloss-btn-emerald inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                              >
+                                <Share2 className="h-3.5 w-3.5" />
+                                Share
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => void handleOpenPaperEditor(t.id)}
+                                className="gloss-btn-blue inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit Qs
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => void handleOpenResults(t.id)}
@@ -2548,6 +2696,23 @@ function triggerAeoScheduler() {
                               <td className="px-4 py-3 font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300">{t.attempts_count}</td>
                               <td className="px-4 py-3 text-right">
                                 <div className="inline-flex items-center gap-2">
+                                  <a
+                                    href={buildTestWhatsappHref(t)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="gloss-btn-emerald inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                                  >
+                                    <Share2 className="h-3.5 w-3.5" />
+                                    WhatsApp
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleOpenPaperEditor(t.id)}
+                                    className="gloss-btn-blue inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    Edit Paper
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => void handleOpenResults(t.id)}
@@ -3016,26 +3181,110 @@ function triggerAeoScheduler() {
                       No verified students match this filter yet.
                     </div>
                   ) : (
-                    filteredStudents.map((s) => (
-                      <div
-                        key={s.id}
-                        className="gloss-panel rounded-2xl p-4"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-bold text-slate-900 dark:text-white">{s.name}</p>
-                            <p className="text-xs text-slate-500 dark:text-slate-300">{s.school} · {s.class_name}</p>
+                    filteredStudents.map((s) => {
+                      const waDigits = s.whatsapp.replace(/\D/g, '');
+                      const busy = studentBusyId === s.id;
+                      return (
+                        <div key={s.id} className="gloss-panel rounded-2xl p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-3">
+                              {s.photo_data ? (
+                                <img
+                                  src={s.photo_data}
+                                  alt={s.name}
+                                  className="h-11 w-11 shrink-0 rounded-xl border border-blue-400/50 object-cover"
+                                />
+                              ) : (
+                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-blue-500/20 font-display text-sm font-bold text-blue-300">
+                                  {s.name.slice(0, 1).toUpperCase()}
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <p className="truncate font-bold text-slate-900 dark:text-white">{s.name}</p>
+                                <p className="truncate text-xs text-slate-500 dark:text-slate-300">{s.school}</p>
+                              </div>
+                            </div>
+                            <span className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300">
+                              {s.tests_taken} tests
+                            </span>
                           </div>
-                          <span className="rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300">
-                            {s.tests_taken} tests
-                          </span>
+                          <div className="mt-2.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                            <p className="truncate">{s.email}</p>
+                            <p className="font-mono text-emerald-700 dark:text-emerald-300">WA: {s.whatsapp} · Guardian: {s.guardian_phone}</p>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+                            <select
+                              value={s.class_id}
+                              disabled={busy}
+                              onChange={(e) =>
+                                void handleAdminStudentPatch(
+                                  s.id,
+                                  { classId: Number(e.target.value) },
+                                  `Updated class track for ${s.name}.`
+                                )
+                              }
+                              className="gloss-input rounded-xl px-2.5 py-1.5 text-xs font-semibold"
+                            >
+                              {classes.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+
+                            {waDigits.length >= 10 && (
+                              <a
+                                href={`https://wa.me/${waDigits.length === 10 ? `91${waDigits}` : waDigits}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="gloss-btn-emerald inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                Chat
+                              </a>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleAdminStudentPatch(
+                                  s.id,
+                                  { resetDeviceLock: true },
+                                  `Device lock reset for ${s.name}.`
+                                )
+                              }
+                              className="gloss-btn-gold inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                            >
+                              <Unlock className="h-3.5 w-3.5" />
+                              Unlock Device
+                            </button>
+
+                            {confirmDeleteStudentId === s.id ? (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleDeleteStudent(s.id, s.name)}
+                                className="gloss-btn-crimson rounded-xl px-2.5 py-1.5 text-xs font-extrabold"
+                              >
+                                Confirm Remove?
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => setConfirmDeleteStudentId(s.id)}
+                                className="gloss-btn-crimson inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <div className="mt-2.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                          <p className="truncate">{s.email}</p>
-                          <p className="font-mono text-emerald-700 dark:text-emerald-300">WA: {s.whatsapp} · Guardian: {s.guardian_phone}</p>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
@@ -3045,11 +3294,11 @@ function triggerAeoScheduler() {
                     <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500 dark:border-white/15 dark:text-slate-400">
                       <tr>
                         <th className="px-4 py-3">Student</th>
-                        <th className="px-4 py-3">Class</th>
+                        <th className="px-4 py-3">Class Track</th>
                         <th className="px-4 py-3">Email & WhatsApp</th>
                         <th className="px-4 py-3">Guardian</th>
-                        <th className="px-4 py-3">Tests</th>
-                        <th className="px-4 py-3">Avg Acc.</th>
+                        <th className="px-4 py-3">Tests / Acc.</th>
+                        <th className="px-4 py-3 text-right">Controls</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-white/10">
@@ -3060,22 +3309,113 @@ function triggerAeoScheduler() {
                           </td>
                         </tr>
                       ) : (
-                        filteredStudents.map((s) => (
-                          <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
-                            <td className="px-4 py-3">
-                              <p className="font-bold text-slate-900 dark:text-white">{s.name}</p>
-                              <p className="text-xs text-slate-500 dark:text-slate-300">{s.school}</p>
-                            </td>
-                            <td className="px-4 py-3 text-xs font-semibold text-blue-700 dark:text-blue-300">{s.class_name}</td>
-                            <td className="px-4 py-3 text-xs">
-                              <p className="text-slate-800 dark:text-slate-200">{s.email}</p>
-                              <p className="font-mono text-emerald-700 dark:text-emerald-300">{s.whatsapp}</p>
-                            </td>
-                            <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{s.guardian_phone}</td>
-                            <td className="px-4 py-3 font-mono font-bold tabular-nums text-white">{s.tests_taken}</td>
-                            <td className="px-4 py-3 font-mono font-bold tabular-nums text-yellow-700 dark:text-yellow-300">{s.avg_accuracy ?? 0}%</td>
-                          </tr>
-                        ))
+                        filteredStudents.map((s) => {
+                          const waDigits = s.whatsapp.replace(/\D/g, '');
+                          const busy = studentBusyId === s.id;
+                          return (
+                            <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03]">
+                              <td className="px-4 py-3">
+                                <div className="flex items-center gap-3">
+                                  {s.photo_data ? (
+                                    <img
+                                      src={s.photo_data}
+                                      alt={s.name}
+                                      className="h-9 w-9 shrink-0 rounded-xl border border-blue-400/50 object-cover"
+                                    />
+                                  ) : (
+                                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-blue-500/20 font-display text-xs font-bold text-blue-300">
+                                      {s.name.slice(0, 1).toUpperCase()}
+                                    </span>
+                                  )}
+                                  <div>
+                                    <p className="font-bold text-slate-900 dark:text-white">{s.name}</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-300">{s.school}</p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <select
+                                  value={s.class_id}
+                                  disabled={busy}
+                                  onChange={(e) =>
+                                    void handleAdminStudentPatch(
+                                      s.id,
+                                      { classId: Number(e.target.value) },
+                                      `Updated class track for ${s.name}.`
+                                    )
+                                  }
+                                  className="gloss-input rounded-xl px-2.5 py-1 text-xs font-semibold"
+                                >
+                                  {classes.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="px-4 py-3 text-xs">
+                                <p className="text-slate-800 dark:text-slate-200">{s.email}</p>
+                                <div className="mt-0.5 flex items-center gap-2">
+                                  <span className="font-mono text-emerald-700 dark:text-emerald-300">{s.whatsapp}</span>
+                                  {waDigits.length >= 10 && (
+                                    <a
+                                      href={`https://wa.me/${waDigits.length === 10 ? `91${waDigits}` : waDigits}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-bold text-emerald-500 hover:underline"
+                                    >
+                                      Chat
+                                    </a>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">{s.guardian_phone}</td>
+                              <td className="px-4 py-3 font-mono font-bold tabular-nums">
+                                <span className="text-white">{s.tests_taken}</span>{' '}
+                                <span className="text-xs text-yellow-400">({s.avg_accuracy ?? 0}%)</span>
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void handleAdminStudentPatch(
+                                        s.id,
+                                        { resetDeviceLock: true },
+                                        `Device lock cleared for ${s.name}.`
+                                      )
+                                    }
+                                    title="Allow login on another device"
+                                    className="gloss-btn-gold inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                                  >
+                                    <Unlock className="h-3.5 w-3.5" />
+                                    Unlock
+                                  </button>
+                                  {confirmDeleteStudentId === s.id ? (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => void handleDeleteStudent(s.id, s.name)}
+                                      className="gloss-btn-crimson rounded-xl px-2.5 py-1.5 text-xs font-extrabold"
+                                    >
+                                      Confirm?
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => setConfirmDeleteStudentId(s.id)}
+                                      className="gloss-btn-crimson inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -3301,6 +3641,270 @@ function triggerAeoScheduler() {
           );
         })}
       </nav>
+
+      {/* Paper & Question Editor Modal */}
+      {paperEditorModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/85 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="gloss-panel flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl">
+            <div className="spectrum-line" />
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+              <div className="min-w-0">
+                <h3 className="truncate font-display text-base font-extrabold text-white sm:text-lg">
+                  Edit Test Paper &amp; Question Key
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {paperEditorModal.test.class_name} · {paperEditorModal.questions.length} Question(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaperEditorModal(null);
+                  setEditingQuestionId(null);
+                }}
+                className="rounded-xl p-1.5 text-slate-300 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              {/* Test Details Editor */}
+              <div className="gloss-subpanel rounded-2xl p-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-yellow-400">
+                  Test Settings
+                </p>
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={paperEditorModal.test.title}
+                    onChange={(e) =>
+                      setPaperEditorModal((p) => (p ? { ...p, test: { ...p.test, title: e.target.value } } : p))
+                    }
+                    placeholder="Test Title"
+                    className="gloss-input rounded-xl px-3 py-2 text-xs sm:col-span-2"
+                  />
+                  <input
+                    type="text"
+                    value={paperEditorModal.test.subject}
+                    onChange={(e) =>
+                      setPaperEditorModal((p) => (p ? { ...p, test: { ...p.test, subject: e.target.value } } : p))
+                    }
+                    placeholder="Subject"
+                    className="gloss-input rounded-xl px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={paperEditorModal.test.marks_per_q}
+                    onChange={(e) =>
+                      setPaperEditorModal((p) =>
+                        p ? { ...p, test: { ...p.test, marks_per_q: Number(e.target.value) } } : p
+                      )
+                    }
+                    placeholder="+Marks"
+                    className="gloss-input rounded-xl px-3 py-2 font-mono text-xs"
+                  />
+                  <input
+                    type="number"
+                    step="0.25"
+                    value={paperEditorModal.test.neg_marks}
+                    onChange={(e) =>
+                      setPaperEditorModal((p) =>
+                        p ? { ...p, test: { ...p.test, neg_marks: Number(e.target.value) } } : p
+                      )
+                    }
+                    placeholder="-Neg"
+                    className="gloss-input rounded-xl px-3 py-2 font-mono text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={5}
+                    value={paperEditorModal.test.duration_mins}
+                    onChange={(e) =>
+                      setPaperEditorModal((p) =>
+                        p ? { ...p, test: { ...p.test, duration_mins: Number(e.target.value) } } : p
+                      )
+                    }
+                    placeholder="Duration Mins"
+                    className="gloss-input rounded-xl px-3 py-2 font-mono text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={savingPaperEdit}
+                  onClick={() => void handleSaveTestMeta()}
+                  className="gloss-btn-emerald mt-3 rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-60"
+                >
+                  Save Test Settings
+                </button>
+              </div>
+
+              {/* Questions List */}
+              <div className="space-y-3">
+                {paperEditorModal.questions.map((q, idx) => {
+                  const isEditing = editingQuestionId === q.id && questionDraft;
+                  return (
+                    <div key={q.id} className="gloss-subpanel rounded-2xl p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs font-bold text-blue-400">
+                            Q{idx + 1} · {q.topic} · Answer Option ({q.ans + 1})
+                          </p>
+                          <p className="mt-1 text-sm font-semibold text-white">{q.en}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditing) {
+                              setEditingQuestionId(null);
+                              setQuestionDraft(null);
+                            } else {
+                              setEditingQuestionId(q.id);
+                              setQuestionDraft({
+                                ...q,
+                                options_en: [...q.options_en],
+                                options_hi: [...q.options_hi],
+                              });
+                            }
+                          }}
+                          className="gloss-btn-blue shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold"
+                        >
+                          {isEditing ? 'Close' : 'Edit Q'}
+                        </button>
+                      </div>
+
+                      {isEditing && questionDraft && (
+                        <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-300">Topic</label>
+                              <input
+                                type="text"
+                                value={questionDraft.topic}
+                                onChange={(e) => setQuestionDraft({ ...questionDraft, topic: e.target.value })}
+                                className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-300">Correct Answer Key</label>
+                              <select
+                                value={questionDraft.ans}
+                                onChange={(e) => setQuestionDraft({ ...questionDraft, ans: Number(e.target.value) })}
+                                className="gloss-input w-full rounded-xl px-3 py-2 text-xs font-bold"
+                              >
+                                <option value={0}>Option 1</option>
+                                <option value={1}>Option 2</option>
+                                <option value={2}>Option 3</option>
+                                <option value={3}>Option 4</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-300">Question (English)</label>
+                              <textarea
+                                rows={2}
+                                value={questionDraft.en}
+                                onChange={(e) => setQuestionDraft({ ...questionDraft, en: e.target.value })}
+                                className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-300">Question (Hindi)</label>
+                              <textarea
+                                rows={2}
+                                value={questionDraft.hi}
+                                onChange={(e) => setQuestionDraft({ ...questionDraft, hi: e.target.value })}
+                                className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {[0, 1, 2, 3].map((optIdx) => (
+                              <div key={optIdx} className="space-y-1.5 rounded-xl border border-white/10 p-2.5">
+                                <label className="block text-[10px] font-bold uppercase text-yellow-300">
+                                  Option {optIdx + 1} {questionDraft.ans === optIdx ? '(Correct)' : ''}
+                                </label>
+                                <input
+                                  type="text"
+                                  value={questionDraft.options_en[optIdx] || ''}
+                                  onChange={(e) => {
+                                    const next = [...questionDraft.options_en];
+                                    next[optIdx] = e.target.value;
+                                    setQuestionDraft({ ...questionDraft, options_en: next });
+                                  }}
+                                  placeholder={`English Option ${optIdx + 1}`}
+                                  className="gloss-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                                />
+                                <input
+                                  type="text"
+                                  value={questionDraft.options_hi[optIdx] || ''}
+                                  onChange={(e) => {
+                                    const next = [...questionDraft.options_hi];
+                                    next[optIdx] = e.target.value;
+                                    setQuestionDraft({ ...questionDraft, options_hi: next });
+                                  }}
+                                  placeholder={`Hindi Option ${optIdx + 1}`}
+                                  className="gloss-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                                />
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-300">Explanation (EN)</label>
+                              <textarea
+                                rows={2}
+                                value={questionDraft.explanation_en}
+                                onChange={(e) => setQuestionDraft({ ...questionDraft, explanation_en: e.target.value })}
+                                className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-300">Explanation (HI)</label>
+                              <textarea
+                                rows={2}
+                                value={questionDraft.explanation_hi}
+                                onChange={(e) => setQuestionDraft({ ...questionDraft, explanation_hi: e.target.value })}
+                                className="gloss-input w-full rounded-xl px-3 py-2 text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingQuestionId(null);
+                                setQuestionDraft(null);
+                              }}
+                              className="gloss-subpanel rounded-xl px-3.5 py-2 text-xs font-bold text-slate-200"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingPaperEdit}
+                              onClick={() => void handleSaveEditedQuestion()}
+                              className="gloss-btn-emerald rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-60"
+                            >
+                              {savingPaperEdit ? 'Saving...' : 'Save Question'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Results & Export Modal */}
       {resultsModal && (

@@ -10,6 +10,7 @@ export interface PortalBackupSnapshot {
   tests: Array<Record<string, unknown>>;
   questions: Array<Record<string, unknown>>;
   attempts: Array<Record<string, unknown>>;
+  bookmarks?: Array<Record<string, unknown>>;
   notifications: Array<Record<string, unknown>>;
   automation_logs: Array<Record<string, unknown>>;
 }
@@ -43,6 +44,7 @@ export function exportPortalSnapshot(): PortalBackupSnapshot {
   const tests = db.prepare('SELECT * FROM tests ORDER BY id ASC').all() as Array<Record<string, unknown>>;
   const questions = db.prepare('SELECT * FROM questions ORDER BY id ASC').all() as Array<Record<string, unknown>>;
   const attempts = db.prepare('SELECT * FROM attempts ORDER BY id ASC').all() as Array<Record<string, unknown>>;
+  const bookmarks = db.prepare('SELECT * FROM bookmarks ORDER BY id ASC').all() as Array<Record<string, unknown>>;
   const notifications = db
     .prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 500')
     .all()
@@ -62,6 +64,7 @@ export function exportPortalSnapshot(): PortalBackupSnapshot {
     tests,
     questions,
     attempts,
+    bookmarks,
     notifications,
     automation_logs,
   };
@@ -103,6 +106,7 @@ export function restorePortalSnapshot(raw: unknown): {
   try {
     const tx = db.transaction(() => {
       db.exec(`
+        DELETE FROM bookmarks;
         DELETE FROM attempts;
         DELETE FROM questions;
         DELETE FROM tests;
@@ -135,10 +139,14 @@ export function restorePortalSnapshot(raw: unknown): {
           'google_uid',
           'active_session_id',
           'active_device_id',
+          'photo_data',
           'created_at',
           'last_login_at',
         ],
-        snap.students || []
+        (snap.students || []).map((st) => ({
+          photo_data: '',
+          ...st,
+        }))
       );
 
       upsertRowsByColumns(
@@ -274,6 +282,15 @@ export function restorePortalSnapshot(raw: unknown): {
           unattempted_count: 0,
           accuracy: 0,
           ...a,
+        }))
+      );
+
+      upsertRowsByColumns(
+        'bookmarks',
+        ['id', 'student_id', 'question_id', 'test_id', 'note', 'created_at'],
+        (snap.bookmarks || []).map((b) => ({
+          note: '',
+          ...b,
         }))
       );
 

@@ -131,24 +131,37 @@ export class EngineError extends Error {
 
 export async function generateContentWithFallback(
   buildParams: (model: string) => Omit<GenerateContentParameters, 'model'>,
-  options?: { perAttemptTimeoutMs?: number }
+  options?: {
+    perAttemptTimeoutMs?: number;
+    maxTotalMs?: number;
+    modelChain?: readonly string[];
+  }
 ): Promise<GenerateContentResponse> {
   const apiKeys = getConfiguredApiKeys();
   if (apiKeys.length === 0) {
     throw new EngineError('Question engine is not configured on the server.', 503, false);
   }
 
-  const perAttemptTimeoutMs = Math.max(5000, options?.perAttemptTimeoutMs ?? 45000);
-  const now = Date.now();
+  const perAttemptTimeoutMs = Math.max(4000, options?.perAttemptTimeoutMs ?? 45000);
+  const maxTotalMs = Math.max(perAttemptTimeoutMs, options?.maxTotalMs ?? 120000);
+  const models = options?.modelChain && options.modelChain.length > 0 ? options.modelChain : MODEL_FALLBACK_CHAIN;
+  const startedAt = Date.now();
   let lastError: unknown = null;
   let allQuotaExhausted = true;
   let triedAny = false;
 
   for (let keyIdx = 0; keyIdx < apiKeys.length; keyIdx++) {
+    if (Date.now() - startedAt >= maxTotalMs) {
+      break;
+    }
+
+    const remainingTotal = maxTotalMs - (Date.now() - startedAt);
+    const effectiveTimeout = Math.max(4000, Math.min(perAttemptTimeoutMs, remainingTotal));
+
     const ai = new GoogleGenAI({
       apiKey: apiKeys[keyIdx],
       httpOptions: {
-        timeout: perAttemptTimeoutMs,
+        timeout: effectiveTimeout,
         retryOptions: { attempts: 1 },
         headers: {
           'User-Agent': 'aistudio-build',
@@ -156,10 +169,14 @@ export async function generateContentWithFallback(
       },
     });
 
-    for (const model of MODEL_FALLBACK_CHAIN) {
+    for (const model of models) {
+      if (Date.now() - startedAt >= maxTotalMs) {
+        break;
+      }
+
       const slotKey = `${keyIdx}:${model}`;
       const cooledUntil = slotCooldownUntil.get(slotKey) ?? 0;
-      if (cooledUntil > now) {
+      if (cooledUntil > Date.now()) {
         continue;
       }
 

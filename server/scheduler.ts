@@ -10,6 +10,7 @@ export interface LeaderboardEntry {
   studentId: number;
   studentName: string;
   school: string;
+  photoData?: string;
   score: number;
   correctCount: number;
   wrongCount: number;
@@ -41,7 +42,7 @@ export function getTestLeaderboard(testId: number): LeaderboardEntry[] {
   recomputeRanksForTest(testId);
   const rows = db
     .prepare(`
-      SELECT a.rank, a.student_id, s.name as student_name, s.school,
+      SELECT a.rank, a.student_id, s.name as student_name, s.school, s.photo_data,
              a.score, a.correct_count, a.wrong_count, a.accuracy, a.submitted_at
       FROM attempts a
       JOIN students s ON s.id = a.student_id
@@ -54,6 +55,7 @@ export function getTestLeaderboard(testId: number): LeaderboardEntry[] {
     student_id: number;
     student_name: string;
     school: string;
+    photo_data?: string;
     score: number;
     correct_count: number;
     wrong_count: number;
@@ -66,6 +68,7 @@ export function getTestLeaderboard(testId: number): LeaderboardEntry[] {
     studentId: r.student_id,
     studentName: r.student_name,
     school: r.school,
+    photoData: r.photo_data || '',
     score: r.score,
     correctCount: r.correct_count,
     wrongCount: r.wrong_count,

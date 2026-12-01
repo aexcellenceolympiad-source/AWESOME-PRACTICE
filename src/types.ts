@@ -25,6 +25,7 @@ export interface StudentProfile {
   whatsapp: string;
   guardian_phone: string;
   email_alerts: number;
+  photo_data?: string;
   created_at: string;
   last_login_at: string;
 }
@@ -110,6 +111,28 @@ export interface ReviewQuestion extends ExamQuestion {
   selected: number | null;
   explanation_en: string;
   explanation_hi: string;
+  bookmarked?: boolean;
+}
+
+export interface MistakeBookItem {
+  questionId: number;
+  testId: number;
+  attemptId: number | null;
+  testTitle: string;
+  subject: string;
+  topic: string;
+  en: string;
+  hi: string;
+  options_en: string[];
+  options_hi: string[];
+  ans: number;
+  selected: number | null;
+  explanation_en: string;
+  explanation_hi: string;
+  isBookmarked: boolean;
+  isWrong: boolean;
+  note: string;
+  updatedAt: string;
 }
 
 export interface TopicStat {
@@ -150,6 +173,7 @@ export interface LeaderboardEntry {
   studentId: number;
   studentName: string;
   school: string;
+  photoData?: string;
   score: number;
   correctCount: number;
   wrongCount: number;
@@ -212,6 +236,20 @@ export interface AdminTestRecord {
   created_at: string;
 }
 
+export interface AdminEditableQuestion {
+  id: number;
+  test_id: number;
+  q_order: number;
+  topic: string;
+  en: string;
+  hi: string;
+  options_en: string[];
+  options_hi: string[];
+  ans: number;
+  explanation_en: string;
+  explanation_hi: string;
+}
+
 export interface AdminStudentRecord {
   id: number;
   name: string;
@@ -222,6 +260,8 @@ export interface AdminStudentRecord {
   whatsapp: string;
   guardian_phone: string;
   email_alerts: number;
+  photo_data?: string;
+  device_locked?: number;
   tests_taken: number;
   avg_accuracy: number | null;
   created_at: string;

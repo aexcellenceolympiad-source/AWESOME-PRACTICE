@@ -110,6 +110,7 @@ export function initDatabase(): void {
       google_uid TEXT NOT NULL DEFAULT '',
       active_session_id TEXT NOT NULL DEFAULT '',
       active_device_id TEXT NOT NULL DEFAULT '',
+      photo_data TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       last_login_at TEXT NOT NULL
     );
@@ -240,11 +241,22 @@ export function initDatabase(): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS bookmarks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+      test_id INTEGER NOT NULL REFERENCES tests(id) ON DELETE CASCADE,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE(student_id, question_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_tests_class_status ON tests(class_id, status);
     CREATE INDEX IF NOT EXISTS idx_questions_test ON questions(test_id);
     CREATE INDEX IF NOT EXISTS idx_attempts_student ON attempts(student_id);
     CREATE INDEX IF NOT EXISTS idx_attempts_test ON attempts(test_id);
     CREATE INDEX IF NOT EXISTS idx_notifications_student ON notifications(student_id);
+    CREATE INDEX IF NOT EXISTS idx_bookmarks_student ON bookmarks(student_id);
   `);
 
   // Safe migrations for existing databases
@@ -265,6 +277,7 @@ export function initDatabase(): void {
   ensureColumn('students', 'google_uid', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('students', 'active_session_id', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('students', 'active_device_id', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('students', 'photo_data', "TEXT NOT NULL DEFAULT ''");
 
   // Ensure existing tests remain open (never expire automatically)
   db.exec("UPDATE tests SET status = 'live', never_expire = 1, review_published = 1 WHERE status = 'expired'");

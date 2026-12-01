@@ -1,9 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  BellRing,
+  Bookmark,
+  BookMarked,
   BookOpenCheck,
+  Camera,
   Download,
   Eye,
+  Flame,
+  Languages,
   LayoutGrid,
   Play,
   RefreshCw,
@@ -11,14 +17,19 @@ import {
   CalendarClock,
   MailCheck,
   AlertCircle,
+  Share2,
+  TrendingUp,
   Trophy,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import { downloadStudentScorecardPdf } from '../utils/exports';
+import MathChemText from './MathChemText';
+import StudentPhotoPicker from './StudentPhotoPicker';
 import type {
   ExamClass,
   LeaderboardEntry,
+  MistakeBookItem,
   NotificationItem,
   StudentProfile,
   StudentTestSummary,
@@ -35,7 +46,7 @@ interface StudentDashboardProps {
   onUpdateStudent: (student: StudentProfile) => void;
 }
 
-type DashboardTab = 'all' | 'tests' | 'schedule' | 'results' | 'alerts';
+type DashboardTab = 'all' | 'tests' | 'schedule' | 'mistakes' | 'results' | 'alerts';
 
 export default function StudentDashboard({
   branding,
@@ -64,6 +75,44 @@ export default function StudentDashboard({
     entries: LeaderboardEntry[];
   } | null>(null);
 
+  // Student Photo / Selfie modal state
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [draftPhoto, setDraftPhoto] = useState(student.photo_data || '');
+  const [savingPhoto, setSavingPhoto] = useState(false);
+
+  // Browser push-style alert state
+  const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState<boolean>(() => {
+    try {
+      return (
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted' &&
+        localStorage.getItem('ap_browser_alerts_v1') === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
+  const knownLiveIdsRef = useRef<Set<number> | null>(null);
+
+  // Mistake & Revision Book state
+  const [mistakeItems, setMistakeItems] = useState<MistakeBookItem[]>([]);
+  const [mistakeLoading, setMistakeLoading] = useState(false);
+  const [mistakeFilter, setMistakeFilter] = useState<'all' | 'bookmarked' | 'wrong'>('all');
+  const [mistakeLang, setMistakeLang] = useState<'en' | 'hi'>('en');
+  const [revealedMistakeIds, setRevealedMistakeIds] = useState<Set<number>>(new Set());
+
+  const loadMistakeBook = async () => {
+    setMistakeLoading(true);
+    try {
+      const res = await apiRequest<{ items: MistakeBookItem[] }>('/api/student/mistake-book', { token });
+      setMistakeItems(res.items || []);
+    } catch {
+      // Non-fatal
+    } finally {
+      setMistakeLoading(false);
+    }
+  };
+
   const loadDashboard = async (silent = false) => {
     try {
       const data = await apiRequest<{
@@ -80,8 +129,37 @@ export default function StudentDashboard({
       if (Array.isArray(data.classes) && data.classes.length > 0) {
         setAvailableClasses(data.classes);
       }
-      if (data.student && data.student.class_id !== student.class_id) {
+      if (
+        data.student &&
+        (data.student.class_id !== student.class_id || (data.student.photo_data || '') !== (student.photo_data || ''))
+      ) {
         onUpdateStudent(data.student);
+      }
+
+      const currentLive = data.tests.filter(
+        (t) => t.status === 'live' && (!t.attempt_status || t.attempt_status === 'in_progress')
+      );
+      if (knownLiveIdsRef.current === null) {
+        knownLiveIdsRef.current = new Set(currentLive.map((t) => t.id));
+      } else {
+        const newlyArrived = currentLive.filter((t) => !knownLiveIdsRef.current!.has(t.id));
+        if (newlyArrived.length > 0) {
+          for (const item of newlyArrived) knownLiveIdsRef.current.add(item.id);
+          if (
+            browserAlertsEnabled &&
+            typeof Notification !== 'undefined' &&
+            Notification.permission === 'granted'
+          ) {
+            const first = newlyArrived[0];
+            try {
+              new Notification(`New Live Test: ${first.title}`, {
+                body: `${first.subject} · ${first.total_q} MCQs · ${first.duration_mins} Mins`,
+              });
+            } catch {
+              // Ignore notification error
+            }
+          }
+        }
       }
     } catch (err) {
       if (!silent) {
@@ -94,6 +172,7 @@ export default function StudentDashboard({
 
   useEffect(() => {
     void loadDashboard(false);
+    void loadMistakeBook();
     const poll = setInterval(() => void loadDashboard(true), 20000);
     const ticker = setInterval(() => setNowMs(Date.now()), 1000);
     return () => {
@@ -149,6 +228,71 @@ export default function StudentDashboard({
       setLeaderboardModal({ test: data.test, entries: data.leaderboard });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load leaderboard.');
+    }
+  };
+
+  const handleSavePhoto = async () => {
+    setSavingPhoto(true);
+    setError('');
+    try {
+      const res = await apiRequest<{ ok: boolean; student?: StudentProfile }>('/api/auth/preferences', {
+        method: 'PATCH',
+        token,
+        body: { photoData: draftPhoto },
+      });
+      if (res.student) onUpdateStudent(res.student);
+      else onUpdateStudent({ ...student, photo_data: draftPhoto });
+      setPhotoModalOpen(false);
+      setSwitchNotice(draftPhoto ? 'Student profile photo updated.' : 'Profile photo removed.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save profile photo.');
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const handleToggleBrowserAlerts = async () => {
+    if (typeof Notification === 'undefined') {
+      setError('Browser notifications are not supported on this device.');
+      return;
+    }
+    if (browserAlertsEnabled) {
+      setBrowserAlertsEnabled(false);
+      try {
+        localStorage.setItem('ap_browser_alerts_v1', '0');
+      } catch {
+        // Ignore storage error
+      }
+      return;
+    }
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm === 'granted') {
+      setBrowserAlertsEnabled(true);
+      try {
+        localStorage.setItem('ap_browser_alerts_v1', '1');
+      } catch {
+        // Ignore storage error
+      }
+      setSwitchNotice('Live Test Browser Alerts enabled.');
+    } else {
+      setError('Notification permission was declined. Enable notifications in your browser settings to receive live test alerts.');
+    }
+  };
+
+  const handleToggleMistakeBookmark = async (questionId: number, testId: number) => {
+    try {
+      const res = await apiRequest<{ ok: boolean; bookmarked: boolean }>('/api/student/bookmarks/toggle', {
+        method: 'POST',
+        token,
+        body: { questionId, testId },
+      });
+      setMistakeItems((prev) =>
+        prev
+          .map((item) => (item.questionId === questionId ? { ...item, isBookmarked: res.bookmarked } : item))
+          .filter((item) => item.isBookmarked || item.isWrong)
+      );
+    } catch {
+      // Ignore error
     }
   };
 
@@ -217,10 +361,54 @@ export default function StudentDashboard({
   );
   const completedTests = tests.filter((t) => t.attempt_status && t.attempt_status !== 'in_progress');
 
+  const analytics = useMemo(() => {
+    const ordered = [...completedTests].sort((a, b) =>
+      String(a.submitted_at || a.created_at).localeCompare(String(b.submitted_at || b.created_at))
+    );
+    const totalMcqsSolved = ordered.reduce((acc, t) => acc + (t.correct_count || 0) + (t.wrong_count || 0), 0);
+    const avgAccuracy =
+      ordered.length > 0
+        ? Number((ordered.reduce((acc, t) => acc + (t.accuracy ?? 0), 0) / ordered.length).toFixed(1))
+        : 0;
+    const ranks = ordered.map((t) => t.rank).filter((r): r is number => typeof r === 'number' && r > 0);
+    const bestRank = ranks.length > 0 ? Math.min(...ranks) : null;
+
+    // Practice streak in consecutive days
+    const daySet = new Set(
+      ordered
+        .map((t) => t.submitted_at || t.created_at)
+        .filter(Boolean)
+        .map((iso) => new Date(iso).toLocaleDateString('en-CA'))
+    );
+    let streakDays = 0;
+    const cursor = new Date();
+    const todayKey = cursor.toLocaleDateString('en-CA');
+    if (!daySet.has(todayKey)) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    while (daySet.has(cursor.toLocaleDateString('en-CA'))) {
+      streakDays += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    const recentPoints = ordered.slice(-10).map((t) => ({
+      id: t.id,
+      label: t.title.length > 14 ? `${t.title.slice(0, 12)}…` : t.title,
+      accuracy: Math.max(0, Math.min(100, Number(t.accuracy ?? 0))),
+      scorePct:
+        t.total_q * t.marks_per_q > 0
+          ? Math.max(0, Math.min(100, Number((((t.attempt_score ?? 0) / (t.total_q * t.marks_per_q)) * 100).toFixed(1))))
+          : 0,
+    }));
+
+    return { totalMcqsSolved, avgAccuracy, bestRank, streakDays, recentPoints };
+  }, [completedTests]);
+
   // If user is on 'all' and resizes to mobile, treat 'tests' as focused mobile tab
   const effectiveMobileTab: Exclude<DashboardTab, 'all'> = activeTab === 'all' ? 'tests' : activeTab;
   const showTests = activeTab === 'all' || effectiveMobileTab === 'tests';
   const showSchedule = activeTab === 'all' || effectiveMobileTab === 'schedule';
+  const showMistakes = activeTab === 'mistakes';
   const showAlerts = activeTab === 'all' || effectiveMobileTab === 'alerts';
   const showResults = activeTab === 'all' || effectiveMobileTab === 'results';
 
@@ -233,6 +421,7 @@ export default function StudentDashboard({
     { id: 'all', label: 'All Overview', icon: LayoutGrid },
     { id: 'tests', label: 'Live Tests', count: liveTests.length, icon: BookOpenCheck },
     { id: 'schedule', label: 'Auto Schedule', count: schedules.length, icon: CalendarClock },
+    { id: 'mistakes', label: 'Mistake Book', count: mistakeItems.length, icon: BookMarked },
     { id: 'results', label: 'Results & Ranks', count: completedTests.length, icon: Trophy },
     { id: 'alerts', label: 'Alerts', count: notifications.length, icon: Bell },
   ];
@@ -245,6 +434,7 @@ export default function StudentDashboard({
   }> = [
     { id: 'tests', label: 'Tests', count: liveTests.length, icon: BookOpenCheck },
     { id: 'schedule', label: 'Schedule', count: schedules.length, icon: CalendarClock },
+    { id: 'mistakes', label: 'Revision', count: mistakeItems.length, icon: BookMarked },
     { id: 'results', label: 'Results', count: completedTests.length, icon: Trophy },
     { id: 'alerts', label: 'Alerts', count: notifications.length, icon: Bell },
   ];
@@ -300,16 +490,39 @@ export default function StudentDashboard({
       <div className="gloss-panel overflow-hidden rounded-3xl">
         <div className="spectrum-line w-full" />
         <div className="flex flex-col justify-between gap-4 p-5 sm:p-6 md:flex-row md:items-center">
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-yellow-400">
-              Verified Candidate · {student.class_name} · {student.school}
-            </p>
-            <h1 className="mt-1 truncate font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
-              Welcome, {student.name}
-            </h1>
-            <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300 sm:text-sm">
-              {student.email} · <span className="font-mono text-emerald-600 dark:text-emerald-400">{student.whatsapp}</span>
-            </p>
+          <div className="flex min-w-0 items-center gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftPhoto(student.photo_data || '');
+                setPhotoModalOpen(true);
+              }}
+              title="Update Selfie / Profile Photo"
+              className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border-2 border-blue-400/60 bg-gradient-to-br from-blue-600/30 via-emerald-500/20 to-yellow-400/25 shadow-lg sm:h-20 sm:w-20"
+            >
+              {student.photo_data ? (
+                <img src={student.photo_data} alt={student.name} className="h-full w-full object-cover" />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center font-display text-xl font-extrabold text-blue-300">
+                  {student.name.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <span className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-lg bg-[#05070d]/85 text-yellow-400 border border-white/20">
+                <Camera className="h-3.5 w-3.5" />
+              </span>
+            </button>
+
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-yellow-400">
+                Verified Candidate · {student.class_name} · {student.school}
+              </p>
+              <h1 className="mt-1 truncate font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
+                Welcome, {student.name}
+              </h1>
+              <p className="mt-1 truncate text-xs text-slate-600 dark:text-slate-300 sm:text-sm">
+                {student.email} · <span className="font-mono text-emerald-600 dark:text-emerald-400">{student.whatsapp}</span>
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
@@ -352,8 +565,36 @@ export default function StudentDashboard({
 
             <button
               type="button"
-              onClick={() => void loadDashboard()}
-              className="gloss-subpanel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 md:hidden dark:text-blue-300 whitespace-nowrap shrink-0"
+              onClick={() => void handleToggleBrowserAlerts()}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
+                browserAlertsEnabled
+                  ? 'gloss-btn-gold'
+                  : 'gloss-subpanel text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              <BellRing className="h-4 w-4" />
+              {browserAlertsEnabled ? 'Push Alerts: On' : 'Push Alerts'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDraftPhoto(student.photo_data || '');
+                setPhotoModalOpen(true);
+              }}
+              className="gloss-subpanel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 hover:brightness-110 dark:text-blue-300 whitespace-nowrap shrink-0"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              {student.photo_data ? 'Update Photo' : 'Add Selfie'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void loadDashboard();
+                void loadMistakeBook();
+              }}
+              className="gloss-subpanel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-700 md:hidden dark:text-emerald-300 whitespace-nowrap shrink-0"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Refresh
@@ -583,11 +824,271 @@ export default function StudentDashboard({
         </div>
       )}
 
-      {/* Completed Results — Mobile Card Stack + Desktop Table */}
+      {/* Mistake & Revision Book Section */}
+      {showMistakes && (
+        <section className="space-y-4">
+          <div className="gloss-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
+            <div>
+              <div className="flex items-center gap-2">
+                <BookMarked className="h-5 w-5 text-yellow-500 dark:text-yellow-400" />
+                <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white sm:text-xl">
+                  Mistake &amp; Revision Book ({mistakeItems.length})
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                Every incorrect question &amp; bookmarked question from your tests stays here for active recall practice.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="gloss-subpanel flex items-center gap-1 rounded-xl p-1">
+                {[
+                  { id: 'all' as const, label: `All (${mistakeItems.length})` },
+                  { id: 'bookmarked' as const, label: `Bookmarked (${mistakeItems.filter((i) => i.isBookmarked).length})` },
+                  { id: 'wrong' as const, label: `Wrong (${mistakeItems.filter((i) => i.isWrong).length})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setMistakeFilter(f.id)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
+                      mistakeFilter === f.id ? 'gloss-btn-blue' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMistakeLang((l) => (l === 'en' ? 'hi' : 'en'))}
+                className="gloss-btn-gold inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold"
+              >
+                <Languages className="h-3.5 w-3.5" />
+                {mistakeLang === 'en' ? 'हिंदी में देखें' : 'English'}
+              </button>
+            </div>
+          </div>
+
+          {mistakeLoading ? (
+            <div className="gloss-panel rounded-2xl p-8 text-center text-sm text-slate-500 dark:text-slate-300">
+              Loading your Mistake &amp; Revision Book...
+            </div>
+          ) : mistakeItems.filter((item) => {
+              if (mistakeFilter === 'bookmarked') return item.isBookmarked;
+              if (mistakeFilter === 'wrong') return item.isWrong;
+              return true;
+            }).length === 0 ? (
+            <div className="gloss-panel rounded-2xl p-8 text-center">
+              <p className="text-sm font-semibold text-slate-800 dark:text-white">
+                No questions in this filter yet.
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Incorrect questions appear automatically after test submission, or bookmark important questions inside Solution Review.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {mistakeItems
+                .filter((item) => {
+                  if (mistakeFilter === 'bookmarked') return item.isBookmarked;
+                  if (mistakeFilter === 'wrong') return item.isWrong;
+                  return true;
+                })
+                .map((item) => {
+                  const revealed = revealedMistakeIds.has(item.questionId);
+                  const opts = mistakeLang === 'hi' ? item.options_hi : item.options_en;
+                  return (
+                    <div key={item.questionId} className="gloss-panel rounded-2xl p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-mono font-bold text-blue-600 dark:text-yellow-400">
+                          {item.subject} · {item.topic}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {item.isWrong && (
+                            <span className="font-bold text-red-600 dark:text-red-400">Wrong Attempt</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleMistakeBookmark(item.questionId, item.testId)}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                              item.isBookmarked ? 'gloss-btn-gold' : 'gloss-subpanel text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            <Bookmark className="h-3 w-3" />
+                            {item.isBookmarked ? 'Bookmarked' : 'Bookmark'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        From: {item.testTitle}
+                      </p>
+
+                      <div className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
+                        <MathChemText text={mistakeLang === 'hi' ? item.hi : item.en} />
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {opts.map((opt, idx) => {
+                          const isAns = revealed && idx === item.ans;
+                          const isOldWrong = revealed && idx === item.selected && idx !== item.ans;
+                          return (
+                            <div
+                              key={idx}
+                              className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:text-sm ${
+                                isAns
+                                  ? 'border-emerald-400/50 bg-emerald-500/15 font-bold text-emerald-900 dark:text-emerald-200'
+                                  : isOldWrong
+                                  ? 'border-red-400/50 bg-red-500/15 text-red-900 dark:text-red-200'
+                                  : 'gloss-subpanel text-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              <span className="font-mono font-bold">({idx + 1})</span>
+                              <MathChemText text={opt} compact className="flex-1" />
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedMistakeIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(item.questionId)) next.delete(item.questionId);
+                              else next.add(item.questionId);
+                              return next;
+                            })
+                          }
+                          className="gloss-btn-blue inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          {revealed ? 'Hide Answer (Flashcard)' : 'Reveal Answer & Explanation'}
+                        </button>
+                      </div>
+
+                      {revealed && (
+                        <div className="gloss-subpanel mt-3 rounded-xl p-3.5 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                          <p className="font-bold uppercase text-emerald-600 dark:text-emerald-400">
+                            Correct Option: ({item.ans + 1})
+                          </p>
+                          <div className="mt-1">
+                            <MathChemText text={mistakeLang === 'hi' ? item.explanation_hi : item.explanation_en} />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Completed Results + Progress Analytics — Mobile Card Stack + Desktop Table */}
       {showResults && (
         <section className="space-y-4">
+          {completedTests.length > 0 && (
+            <div className="gloss-panel overflow-hidden rounded-3xl p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <TrendingUp className="h-5 w-5 text-emerald-500 dark:text-emerald-400" />
+                  <div>
+                    <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
+                      Performance Analytics &amp; Study Streak
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Accuracy &amp; net score percentage progression across your completed tests.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:gap-3">
+                  <div className="gloss-subpanel rounded-xl px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Streak</p>
+                    <p className="flex items-center gap-1 font-mono text-sm font-extrabold text-yellow-600 dark:text-yellow-400 tabular-nums">
+                      <Flame className="h-3.5 w-3.5" />
+                      {analytics.streakDays} day{analytics.streakDays === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                  <div className="gloss-subpanel rounded-xl px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">MCQs Solved</p>
+                    <p className="font-mono text-sm font-extrabold text-blue-600 dark:text-blue-400 tabular-nums">
+                      {analytics.totalMcqsSolved}
+                    </p>
+                  </div>
+                  <div className="gloss-subpanel rounded-xl px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Avg Accuracy</p>
+                    <p className="font-mono text-sm font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {analytics.avgAccuracy}%
+                    </p>
+                  </div>
+                  <div className="gloss-subpanel rounded-xl px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Best Rank</p>
+                    <p className="font-mono text-sm font-extrabold text-yellow-600 dark:text-yellow-400 tabular-nums">
+                      {analytics.bestRank ? `#${analytics.bestRank}` : '-'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {analytics.recentPoints.length >= 2 && (
+                <div className="gloss-subpanel mt-4 rounded-2xl p-4">
+                  <svg viewBox="0 0 600 150" className="h-36 w-full overflow-visible" role="img" aria-label="Accuracy trend chart">
+                    <defs>
+                      <linearGradient id="apAccFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
+                        <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    {[25, 50, 75, 100].map((pct) => {
+                      const y = 120 - (pct / 100) * 100;
+                      return (
+                        <g key={pct}>
+                          <line x1="36" y1={y} x2="585" y2={y} stroke="currentColor" strokeOpacity="0.12" strokeDasharray="3 3" />
+                          <text x="6" y={y + 4} fontSize="10" fill="currentColor" opacity="0.55">
+                            {pct}%
+                          </text>
+                        </g>
+                      );
+                    })}
+                    {(() => {
+                      const pts = analytics.recentPoints.map((p, idx) => {
+                        const x =
+                          analytics.recentPoints.length === 1
+                            ? 310
+                            : 48 + (idx / (analytics.recentPoints.length - 1)) * 525;
+                        const y = 120 - (p.accuracy / 100) * 100;
+                        return { x, y, ...p };
+                      });
+                      const linePath = pts.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
+                      const areaPath = `${linePath} L ${pts[pts.length - 1].x} 120 L ${pts[0].x} 120 Z`;
+                      return (
+                        <>
+                          <path d={areaPath} fill="url(#apAccFill)" />
+                          <path d={linePath} fill="none" stroke="#10b981" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                          {pts.map((pt) => (
+                            <g key={pt.id}>
+                              <circle cx={pt.x} cy={pt.y} r="5" fill="#facc15" stroke="#05070d" strokeWidth="2" />
+                              <text x={pt.x} y={140} textAnchor="middle" fontSize="9.5" fill="currentColor" opacity="0.72">
+                                {pt.label}
+                              </text>
+                            </g>
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </svg>
+                </div>
+              )}
+            </div>
+          )}
+
           <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white sm:text-xl">
-            Completed Examinations, Leaderboards & Solutions ({completedTests.length})
+            Completed Examinations, Leaderboards &amp; Solutions ({completedTests.length})
           </h2>
 
           {completedTests.length === 0 ? (
@@ -803,7 +1304,7 @@ export default function StudentDashboard({
       {/* Mobile Native App BOTTOM Navigation Bar */}
       <nav
         aria-label="Student Mobile Navigation"
-        className="gloss-header fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 border-t border-slate-200 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-white/10"
+        className="gloss-header fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 border-t border-slate-200 pb-[env(safe-area-inset-bottom)] md:hidden dark:border-white/10"
       >
         {mobileBottomTabs.map((item) => {
           const Icon = item.icon;
@@ -816,7 +1317,7 @@ export default function StudentDashboard({
                 setActiveTab(item.id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] transition-colors ${
                 active
                   ? 'font-extrabold text-blue-600 dark:text-yellow-400'
                   : 'font-semibold text-slate-500 dark:text-slate-300'
@@ -835,6 +1336,55 @@ export default function StudentDashboard({
           );
         })}
       </nav>
+
+      {/* Update Profile Photo / Selfie Modal */}
+      {photoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="gloss-panel w-full max-w-lg overflow-hidden rounded-t-2xl sm:rounded-2xl">
+            <div className="spectrum-line w-full" />
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-white/10">
+              <div className="flex items-center gap-2">
+                <Camera className="h-5 w-5 text-blue-400" />
+                <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                  Candidate Selfie &amp; Profile Photo
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-4 p-5">
+              <StudentPhotoPicker
+                value={draftPhoto}
+                studentName={student.name}
+                onChange={setDraftPhoto}
+              />
+              <div className="flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPhotoModalOpen(false)}
+                  className="gloss-subpanel rounded-xl px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPhoto}
+                  onClick={() => void handleSavePhoto()}
+                  className="gloss-btn-emerald inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-extrabold disabled:opacity-60"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {savingPhoto ? 'Saving...' : 'Save Photo'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Leaderboard Modal (Bottom Sheet on Mobile, Dialog on Desktop) */}
       {leaderboardModal && (
@@ -885,8 +1435,23 @@ export default function StudentDashboard({
                           #{entry.rank}
                         </td>
                         <td className="py-2.5 pr-2 text-slate-900 dark:text-white sm:pr-3">
-                          <p>{entry.studentName} {isMe ? '(You)' : ''}</p>
-                          <p className="text-[11px] font-normal text-slate-500 sm:hidden">{entry.school}</p>
+                          <div className="flex items-center gap-2.5">
+                            {entry.photoData ? (
+                              <img
+                                src={entry.photoData}
+                                alt={entry.studentName}
+                                className="h-7 w-7 shrink-0 rounded-full border border-blue-400/50 object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-blue-500/20 font-mono text-[11px] font-bold text-blue-300">
+                                {entry.studentName.slice(0, 1).toUpperCase()}
+                              </span>
+                            )}
+                            <div>
+                              <p>{entry.studentName} {isMe ? '(You)' : ''}</p>
+                              <p className="text-[11px] font-normal text-slate-500 sm:hidden">{entry.school}</p>
+                            </div>
+                          </div>
                         </td>
                         <td className="hidden py-2.5 pr-3 text-xs text-slate-500 dark:text-slate-400 sm:table-cell">{entry.school}</td>
                         <td className="py-2.5 pr-2 font-mono font-bold sm:pr-3 tabular-nums">

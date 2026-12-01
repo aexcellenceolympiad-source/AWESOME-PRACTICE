@@ -1,3 +1,7 @@
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
 export async function apiRequest<T>(
   path: string,
   options: {
@@ -7,6 +11,7 @@ export async function apiRequest<T>(
     timeoutMs?: number;
   } = {}
 ): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
   const headers: Record<string, string> = {};
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -15,28 +20,51 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${options.token}`;
   }
 
-  const controller = new AbortController();
+  const disableRetry = path.includes('/generate-ai') || path.includes('/run-now');
+  const maxAttempts = disableRetry ? 1 : 2;
   const timeoutMs = options.timeoutMs ?? 25000;
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method: options.method || 'GET',
-      headers,
-      signal: controller.signal,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Request timed out. The server took too long to respond.');
+  let res: Response | null = null;
+  let lastNetworkErr: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      res = await fetch(path, {
+        method,
+        headers,
+        signal: controller.signal,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+      window.clearTimeout(timer);
+
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxAttempts) {
+        await sleep(950);
+        continue;
+      }
+      lastNetworkErr = null;
+      break;
+    } catch (err) {
+      window.clearTimeout(timer);
+      lastNetworkErr = err;
+      if (err instanceof TypeError && attempt < maxAttempts) {
+        await sleep(950);
+        continue;
+      }
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error('Request timed out. The server took too long to respond.');
+      }
+      if (err instanceof TypeError) {
+        throw new Error('Unable to connect to the server (offline or waking up). Please try again in a few seconds.');
+      }
+      throw err;
     }
-    if (err instanceof TypeError) {
-      throw new Error('Unable to connect to the server (offline or restarting). Please try again in a few seconds.');
-    }
-    throw err;
-  } finally {
-    window.clearTimeout(timer);
+  }
+
+  if (!res) {
+    if (lastNetworkErr instanceof Error) throw lastNetworkErr;
+    throw new Error('Unable to reach server.');
   }
 
   const text = await res.text();

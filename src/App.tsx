@@ -395,7 +395,9 @@ export default function App() {
 
       {route.view === 'exam' && student && studentToken && (
         <ExamWorkspace
+          branding={branding}
           token={studentToken}
+          student={student}
           studentId={student.id}
           studentName={student.name}
           initialMode="instructions"
@@ -406,7 +408,9 @@ export default function App() {
 
       {route.view === 'review' && student && studentToken && (
         <ExamWorkspace
+          branding={branding}
           token={studentToken}
+          student={student}
           studentId={student.id}
           studentName={student.name}
           initialMode="review"

@@ -59,13 +59,28 @@ function normalizePhone(phone: string): string {
   return phone.replace(/[^\d+]/g, '').trim();
 }
 
+function sanitizePhotoData(raw: unknown): string {
+  if (raw === undefined || raw === null) return '';
+  const val = String(raw).trim();
+  if (!val) return '';
+  if (val.length > 260_000) {
+    throw new Error('Profile photo is too large. Please choose a smaller image.');
+  }
+  // Strictly permit compact JPEG/PNG/WebP base64 images only (blocks SVG/XSS payloads)
+  if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(val)) {
+    throw new Error('Only JPEG, PNG, or WebP profile photos are allowed.');
+  }
+  return val;
+}
+
 const STUDENT_PERMANENT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 3650; // 10 years until explicit logout or another device login
 
 function getPublicStudentProfile(studentId: number) {
   return db
     .prepare(`
       SELECT s.id, s.name, s.school, s.class_id, c.name as class_name, c.code as class_code,
-             s.email, s.whatsapp, s.guardian_phone, s.email_alerts, s.created_at, s.last_login_at
+             s.email, s.whatsapp, s.guardian_phone, s.email_alerts, COALESCE(s.photo_data, '') as photo_data,
+             s.created_at, s.last_login_at
       FROM students s
       JOIN classes c ON c.id = s.class_id
       WHERE s.id = ?
@@ -240,6 +255,13 @@ app.post('/api/auth/google/complete', (req, res) => {
     const whatsapp = normalizePhone(String(body.whatsapp || ''));
     const guardianPhone = normalizePhone(String(body.guardianPhone || ''));
     const deviceId = String(body.deviceId || '').trim().slice(0, 128);
+    let photoData = '';
+    try {
+      photoData = sanitizePhotoData(body.photoData);
+    } catch (photoErr) {
+      res.status(400).json({ error: photoErr instanceof Error ? photoErr.message : 'Invalid photo.' });
+      return;
+    }
 
     if (!registrationToken) {
       res.status(400).json({ error: 'Google registration session expired. Please Sign in with Google again.' });
@@ -283,9 +305,10 @@ app.post('/api/auth/google/complete', (req, res) => {
       studentId = existingByEmail.id;
       db.prepare(`
         UPDATE students
-        SET google_uid = ?, email_verified = 1, active_session_id = ?, active_device_id = ?, last_login_at = ?
+        SET google_uid = ?, email_verified = 1, active_session_id = ?, active_device_id = ?, last_login_at = ?,
+            photo_data = CASE WHEN ? != '' THEN ? ELSE photo_data END
         WHERE id = ?
-      `).run(verified.googleUid, sessionId, deviceId, now, studentId);
+      `).run(verified.googleUid, sessionId, deviceId, now, photoData, photoData, studentId);
     } else {
       const existingByPhone = db
         .prepare('SELECT id, email FROM students WHERE whatsapp = ?')
@@ -302,10 +325,10 @@ app.post('/api/auth/google/complete', (req, res) => {
         .prepare(`
           INSERT INTO students (
             name, school, class_id, email, whatsapp, guardian_phone,
-            email_verified, whatsapp_verified, email_alerts,
+            email_verified, whatsapp_verified, email_alerts, photo_data,
             google_uid, active_session_id, active_device_id, created_at, last_login_at
           )
-          VALUES (?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, 1, 0, 1, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           name,
@@ -314,6 +337,7 @@ app.post('/api/auth/google/complete', (req, res) => {
           verified.email,
           whatsapp,
           guardianPhone,
+          photoData,
           verified.googleUid,
           sessionId,
           deviceId,
@@ -355,7 +379,7 @@ app.get('/api/auth/me', requireStudent, (req: AuthedRequest, res) => {
 
 app.patch('/api/auth/preferences', requireStudent, (req: AuthedRequest, res) => {
   const studentId = req.auth!.studentId!;
-  const body = (req.body || {}) as { emailAlerts?: unknown; classId?: unknown };
+  const body = (req.body || {}) as { emailAlerts?: unknown; classId?: unknown; photoData?: unknown };
 
   if (body.emailAlerts !== undefined) {
     const emailAlerts = body.emailAlerts ? 1 : 0;
@@ -374,6 +398,16 @@ app.patch('/api/auth/preferences', requireStudent, (req: AuthedRequest, res) => 
       return;
     }
     db.prepare('UPDATE students SET class_id = ? WHERE id = ?').run(classId, studentId);
+  }
+
+  if (body.photoData !== undefined) {
+    try {
+      const sanitizedPhoto = sanitizePhotoData(body.photoData);
+      db.prepare('UPDATE students SET photo_data = ? WHERE id = ?').run(sanitizedPhoto, studentId);
+    } catch (photoErr) {
+      res.status(400).json({ error: photoErr instanceof Error ? photoErr.message : 'Invalid profile photo.' });
+      return;
+    }
   }
 
   scheduleAutoCloudBackup('student_preferences');
@@ -875,6 +909,11 @@ app.get('/api/student/attempts/:attemptId/review', requireStudent, (req: AuthedR
   const answersMap = JSON.parse(attempt.answers || '{}') as Record<string, number>;
   const qMap = new Map(questions.map((q) => [q.id, q]));
 
+  const bookmarkedRows = db
+    .prepare('SELECT question_id FROM bookmarks WHERE student_id = ?')
+    .all(studentId) as Array<{ question_id: number }>;
+  const bookmarkedSet = new Set(bookmarkedRows.map((b) => b.question_id));
+
   const detailedQuestions = orderIds
     .map((qid) => qMap.get(qid))
     .filter((q): q is NonNullable<typeof q> => Boolean(q))
@@ -890,6 +929,7 @@ app.get('/api/student/attempts/:attemptId/review', requireStudent, (req: AuthedR
       selected: answersMap[String(q.id)] ?? null,
       explanation_en: q.explanation_en,
       explanation_hi: q.explanation_hi,
+      bookmarked: bookmarkedSet.has(q.id),
     }));
 
   const totalParticipants = (
@@ -1114,6 +1154,205 @@ app.post('/api/student/attempts/:attemptId/ai-doubt', requireStudent, async (req
     const status = err instanceof EngineError ? err.statusCode : isQuotaExceededError(err) ? 429 : 500;
     res.status(status).json({ error: sanitizeEngineError(err) });
   }
+});
+
+// Student Bookmarks & Mistake Revision Book
+app.post('/api/student/bookmarks/toggle', requireStudent, (req: AuthedRequest, res) => {
+  const studentId = req.auth!.studentId!;
+  const questionId = Number(req.body?.questionId);
+  const testId = Number(req.body?.testId || 0);
+  const note = String(req.body?.note || '').trim().slice(0, 400);
+
+  if (!Number.isInteger(questionId) || questionId <= 0) {
+    res.status(400).json({ error: 'Valid question ID is required.' });
+    return;
+  }
+
+  const questionRow = db
+    .prepare('SELECT id, test_id FROM questions WHERE id = ?')
+    .get(questionId) as { id: number; test_id: number } | undefined;
+  if (!questionRow) {
+    res.status(404).json({ error: 'Question not found.' });
+    return;
+  }
+
+  const resolvedTestId = testId > 0 ? testId : questionRow.test_id;
+  const existing = db
+    .prepare('SELECT id FROM bookmarks WHERE student_id = ? AND question_id = ?')
+    .get(studentId, questionId) as { id: number } | undefined;
+
+  if (existing) {
+    db.prepare('DELETE FROM bookmarks WHERE id = ? AND student_id = ?').run(existing.id, studentId);
+    scheduleAutoCloudBackup('bookmark_removed');
+    res.json({ ok: true, bookmarked: false });
+    return;
+  }
+
+  db.prepare(
+    'INSERT INTO bookmarks (student_id, question_id, test_id, note, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(studentId, questionId, resolvedTestId, note, new Date().toISOString());
+  scheduleAutoCloudBackup('bookmark_added');
+  res.json({ ok: true, bookmarked: true });
+});
+
+app.get('/api/student/mistake-book', requireStudent, (req: AuthedRequest, res) => {
+  const studentId = req.auth!.studentId!;
+
+  const bookmarkRows = db
+    .prepare(`
+      SELECT b.question_id, b.test_id, b.note, b.created_at as bookmarked_at,
+             q.topic, q.en, q.hi, q.options_en, q.options_hi, q.ans, q.explanation_en, q.explanation_hi,
+             t.title as test_title, t.subject as subject
+      FROM bookmarks b
+      JOIN questions q ON q.id = b.question_id
+      JOIN tests t ON t.id = q.test_id
+      WHERE b.student_id = ?
+      ORDER BY b.id DESC
+    `)
+    .all(studentId) as Array<{
+    question_id: number;
+    test_id: number;
+    note: string;
+    bookmarked_at: string;
+    topic: string;
+    en: string;
+    hi: string;
+    options_en: string;
+    options_hi: string;
+    ans: number;
+    explanation_en: string;
+    explanation_hi: string;
+    test_title: string;
+    subject: string;
+  }>;
+
+  const attempts = db
+    .prepare(`
+      SELECT a.id as attempt_id, a.test_id, a.answers, a.submitted_at,
+             t.title as test_title, t.subject as subject
+      FROM attempts a
+      JOIN tests t ON t.id = a.test_id
+      WHERE a.student_id = ? AND a.status != 'in_progress'
+      ORDER BY a.id DESC
+      LIMIT 40
+    `)
+    .all(studentId) as Array<{
+    attempt_id: number;
+    test_id: number;
+    answers: string;
+    submitted_at: string;
+    test_title: string;
+    subject: string;
+  }>;
+
+  interface MergedMistakeItem {
+    questionId: number;
+    testId: number;
+    attemptId: number | null;
+    testTitle: string;
+    subject: string;
+    topic: string;
+    en: string;
+    hi: string;
+    options_en: string[];
+    options_hi: string[];
+    ans: number;
+    selected: number | null;
+    explanation_en: string;
+    explanation_hi: string;
+    isBookmarked: boolean;
+    isWrong: boolean;
+    note: string;
+    updatedAt: string;
+  }
+
+  const itemMap = new Map<number, MergedMistakeItem>();
+
+  for (const bm of bookmarkRows) {
+    itemMap.set(bm.question_id, {
+      questionId: bm.question_id,
+      testId: bm.test_id,
+      attemptId: null,
+      testTitle: bm.test_title,
+      subject: bm.subject,
+      topic: bm.topic,
+      en: bm.en,
+      hi: bm.hi,
+      options_en: JSON.parse(bm.options_en) as string[],
+      options_hi: JSON.parse(bm.options_hi) as string[],
+      ans: bm.ans,
+      selected: null,
+      explanation_en: bm.explanation_en,
+      explanation_hi: bm.explanation_hi,
+      isBookmarked: true,
+      isWrong: false,
+      note: bm.note || '',
+      updatedAt: bm.bookmarked_at,
+    });
+  }
+
+  for (const att of attempts) {
+    let ansMap: Record<string, number> = {};
+    try {
+      ansMap = JSON.parse(att.answers || '{}') as Record<string, number>;
+    } catch {
+      ansMap = {};
+    }
+    const testQuestions = db
+      .prepare('SELECT id, topic, en, hi, options_en, options_hi, ans, explanation_en, explanation_hi FROM questions WHERE test_id = ?')
+      .all(att.test_id) as Array<{
+      id: number;
+      topic: string;
+      en: string;
+      hi: string;
+      options_en: string;
+      options_hi: string;
+      ans: number;
+      explanation_en: string;
+      explanation_hi: string;
+    }>;
+
+    for (const q of testQuestions) {
+      const pickedRaw = ansMap[String(q.id)];
+      const hasPicked = pickedRaw !== undefined && pickedRaw !== null;
+      const picked = hasPicked ? Number(pickedRaw) : null;
+      const isWrong = picked !== null && picked !== q.ans;
+      const existing = itemMap.get(q.id);
+      if (existing) {
+        if (existing.attemptId === null) {
+          existing.attemptId = att.attempt_id;
+          existing.selected = picked;
+        }
+        if (isWrong) existing.isWrong = true;
+      } else if (isWrong) {
+        itemMap.set(q.id, {
+          questionId: q.id,
+          testId: att.test_id,
+          attemptId: att.attempt_id,
+          testTitle: att.test_title,
+          subject: att.subject,
+          topic: q.topic,
+          en: q.en,
+          hi: q.hi,
+          options_en: JSON.parse(q.options_en) as string[],
+          options_hi: JSON.parse(q.options_hi) as string[],
+          ans: q.ans,
+          selected: picked,
+          explanation_en: q.explanation_en,
+          explanation_hi: q.explanation_hi,
+          isBookmarked: false,
+          isWrong: true,
+          note: '',
+          updatedAt: att.submitted_at,
+        });
+      }
+    }
+  }
+
+  const items = Array.from(itemMap.values()).sort((a, b) =>
+    String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))
+  );
+  res.json({ items });
 });
 
 // ---------- ADMIN AUTH & MISSION CONTROL ----------
@@ -1834,6 +2073,133 @@ app.post('/api/admin/tests/import-json', requireAdmin, async (req, res) => {
   }
 });
 
+app.get('/api/admin/tests/:id/questions', requireAdmin, (req, res) => {
+  const testId = Number(req.params.id);
+  const test = db
+    .prepare(`
+      SELECT t.*, c.name as class_name
+      FROM tests t
+      JOIN classes c ON c.id = t.class_id
+      WHERE t.id = ?
+    `)
+    .get(testId);
+  if (!test) {
+    res.status(404).json({ error: 'Test not found.' });
+    return;
+  }
+  const questions = db
+    .prepare('SELECT id, test_id, q_order, topic, en, hi, options_en, options_hi, ans, explanation_en, explanation_hi FROM questions WHERE test_id = ? ORDER BY q_order ASC, id ASC')
+    .all(testId) as Array<{
+    id: number;
+    test_id: number;
+    q_order: number;
+    topic: string;
+    en: string;
+    hi: string;
+    options_en: string;
+    options_hi: string;
+    ans: number;
+    explanation_en: string;
+    explanation_hi: string;
+  }>;
+
+  res.json({
+    test,
+    questions: questions.map((q) => ({
+      id: q.id,
+      test_id: q.test_id,
+      q_order: q.q_order,
+      topic: q.topic,
+      en: q.en,
+      hi: q.hi,
+      options_en: JSON.parse(q.options_en) as string[],
+      options_hi: JSON.parse(q.options_hi) as string[],
+      ans: q.ans,
+      explanation_en: q.explanation_en,
+      explanation_hi: q.explanation_hi,
+    })),
+  });
+});
+
+app.patch('/api/admin/tests/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT id FROM tests WHERE id = ?').get(id);
+  if (!existing) {
+    res.status(404).json({ error: 'Test not found.' });
+    return;
+  }
+  const b = (req.body || {}) as Record<string, unknown>;
+  if (typeof b.title === 'string' && b.title.trim()) {
+    db.prepare('UPDATE tests SET title = ? WHERE id = ?').run(b.title.trim(), id);
+  }
+  if (typeof b.subject === 'string' && b.subject.trim()) {
+    db.prepare('UPDATE tests SET subject = ? WHERE id = ?').run(b.subject.trim(), id);
+  }
+  if (typeof b.difficulty === 'string' && b.difficulty.trim()) {
+    db.prepare('UPDATE tests SET difficulty = ? WHERE id = ?').run(b.difficulty.trim().toUpperCase(), id);
+  }
+  if (b.marksPerQ !== undefined || b.marks_per_q !== undefined) {
+    const val = Number(b.marksPerQ ?? b.marks_per_q);
+    if (Number.isFinite(val) && val > 0) {
+      db.prepare('UPDATE tests SET marks_per_q = ? WHERE id = ?').run(val, id);
+    }
+  }
+  if (b.negMarks !== undefined || b.neg_marks !== undefined) {
+    const val = Number(b.negMarks ?? b.neg_marks);
+    if (Number.isFinite(val) && val >= 0) {
+      db.prepare('UPDATE tests SET neg_marks = ? WHERE id = ?').run(val, id);
+    }
+  }
+  if (b.durationMins !== undefined || b.duration_mins !== undefined) {
+    const val = Math.max(5, Math.round(Number(b.durationMins ?? b.duration_mins) || 30));
+    db.prepare('UPDATE tests SET duration_mins = ? WHERE id = ?').run(val, id);
+  }
+  scheduleAutoCloudBackup('test_updated');
+  res.json({ ok: true });
+});
+
+app.patch('/api/admin/questions/:id', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT id FROM questions WHERE id = ?').get(id);
+  if (!existing) {
+    res.status(404).json({ error: 'Question not found.' });
+    return;
+  }
+  const b = (req.body || {}) as Record<string, unknown>;
+  const topic = String(b.topic || '').trim();
+  const en = String(b.en || '').trim();
+  const hi = String(b.hi || en).trim();
+  const optsEn = Array.isArray(b.options_en) ? b.options_en.map((x) => String(x).trim()) : [];
+  const optsHi = Array.isArray(b.options_hi) ? b.options_hi.map((x) => String(x).trim()) : optsEn;
+  const ans = Number(b.ans);
+  const explanationEn = String(b.explanation_en || '').trim();
+  const explanationHi = String(b.explanation_hi || explanationEn).trim();
+
+  if (!en || optsEn.length !== 4 || optsEn.some((o) => !o) || optsHi.length !== 4 || !Number.isInteger(ans) || ans < 0 || ans > 3) {
+    res.status(400).json({ error: 'Question text, 4 non-empty options, and correct option (1-4) are required.' });
+    return;
+  }
+
+  db.prepare(`
+    UPDATE questions
+    SET topic = ?, en = ?, hi = ?, options_en = ?, options_hi = ?, ans = ?, explanation_en = ?, explanation_hi = ?
+    WHERE id = ?
+  `).run(
+    topic || 'General',
+    en,
+    hi || en,
+    JSON.stringify(optsEn),
+    JSON.stringify(optsHi.map((x, i) => x || optsEn[i])),
+    ans,
+    explanationEn,
+    explanationHi,
+    id
+  );
+
+  scheduleAutoCloudBackup('question_updated');
+  res.json({ ok: true });
+});
+
 app.post('/api/admin/tests/:id/publish-review', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   db.prepare('UPDATE tests SET review_published = 1 WHERE id = ?').run(id);
@@ -1851,7 +2217,10 @@ app.delete('/api/admin/tests/:id', requireAdmin, (req, res) => {
 app.get('/api/admin/students', requireAdmin, (_req, res) => {
   const students = db
     .prepare(`
-      SELECT s.*, c.name as class_name,
+      SELECT s.id, s.name, s.school, s.class_id, s.email, s.whatsapp, s.guardian_phone,
+             s.email_alerts, COALESCE(s.photo_data, '') as photo_data,
+             (CASE WHEN COALESCE(s.active_device_id, '') != '' THEN 1 ELSE 0 END) as device_locked,
+             s.created_at, s.last_login_at, c.name as class_name,
              (SELECT COUNT(*) FROM attempts a WHERE a.student_id = s.id AND a.status != 'in_progress') as tests_taken,
              (SELECT ROUND(AVG(a.accuracy), 1) FROM attempts a WHERE a.student_id = s.id AND a.status != 'in_progress') as avg_accuracy
       FROM students s
@@ -1860,6 +2229,54 @@ app.get('/api/admin/students', requireAdmin, (_req, res) => {
     `)
     .all();
   res.json({ students });
+});
+
+app.patch('/api/admin/students/:id', requireAdmin, (req, res) => {
+  const studentId = Number(req.params.id);
+  const existing = db.prepare('SELECT id FROM students WHERE id = ?').get(studentId);
+  if (!existing) {
+    res.status(404).json({ error: 'Student not found.' });
+    return;
+  }
+  const b = (req.body || {}) as Record<string, unknown>;
+  if (b.classId !== undefined) {
+    const classId = Number(b.classId);
+    const cls = db.prepare('SELECT id FROM classes WHERE id = ?').get(classId);
+    if (!cls) {
+      res.status(400).json({ error: 'Selected class does not exist.' });
+      return;
+    }
+    db.prepare('UPDATE students SET class_id = ? WHERE id = ?').run(classId, studentId);
+  }
+  if (typeof b.name === 'string' && b.name.trim()) {
+    db.prepare('UPDATE students SET name = ? WHERE id = ?').run(b.name.trim(), studentId);
+  }
+  if (typeof b.school === 'string' && b.school.trim()) {
+    db.prepare('UPDATE students SET school = ? WHERE id = ?').run(b.school.trim(), studentId);
+  }
+  if (typeof b.whatsapp === 'string' && normalizePhone(b.whatsapp).replace(/\D/g, '').length >= 10) {
+    db.prepare('UPDATE students SET whatsapp = ? WHERE id = ?').run(normalizePhone(b.whatsapp), studentId);
+  }
+  if (typeof b.guardianPhone === 'string' && normalizePhone(b.guardianPhone).replace(/\D/g, '').length >= 10) {
+    db.prepare('UPDATE students SET guardian_phone = ? WHERE id = ?').run(normalizePhone(b.guardianPhone), studentId);
+  }
+  if (b.resetDeviceLock === true) {
+    db.prepare("UPDATE students SET active_session_id = '', active_device_id = '' WHERE id = ?").run(studentId);
+  }
+  scheduleAutoCloudBackup('student_admin_updated');
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/students/:id', requireAdmin, (req, res) => {
+  const studentId = Number(req.params.id);
+  const existing = db.prepare('SELECT id FROM students WHERE id = ?').get(studentId);
+  if (!existing) {
+    res.status(404).json({ error: 'Student not found.' });
+    return;
+  }
+  db.prepare('DELETE FROM students WHERE id = ?').run(studentId);
+  scheduleAutoCloudBackup('student_deleted');
+  res.json({ ok: true });
 });
 
 app.get('/api/admin/tests/:id/results', requireAdmin, (req, res) => {

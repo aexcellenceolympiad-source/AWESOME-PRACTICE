@@ -12,6 +12,7 @@ import { signInWithPopup, signOut } from 'firebase/auth';
 import { apiRequest } from '../api';
 import { getOrCreateDeviceId } from '../App';
 import { auth, googleProvider } from '../firebase';
+import StudentPhotoPicker from './StudentPhotoPicker';
 import type { ExamClass, StudentProfile } from '../types';
 
 interface AuthPortalProps {
@@ -31,7 +32,7 @@ export default function AuthPortal({
   onStudentSuccess,
   onOpenAdminModal,
 }: AuthPortalProps) {
-  const [step, setStep] = useState<'google' | 'profile'>('google');
+  const [step, setStep] = useState<'google' | 'profile' | 'photo_optional'>('google');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [crestFailed, setCrestFailed] = useState(false);
@@ -45,6 +46,8 @@ export default function AuthPortal({
   const [classId, setClassId] = useState<string>(classes[0] ? String(classes[0].id) : '');
   const [whatsapp, setWhatsapp] = useState('');
   const [guardianPhone, setGuardianPhone] = useState('');
+  const [photoData, setPhotoData] = useState('');
+  const [pendingLoginSession, setPendingLoginSession] = useState<{ token: string; student: StudentProfile } | null>(null);
 
   useEffect(() => {
     if (!classId && classes.length > 0) {
@@ -74,6 +77,12 @@ export default function AuthPortal({
       });
 
       if (!res.needsProfile) {
+        if (!res.student.photo_data) {
+          setPendingLoginSession({ token: res.token, student: res.student });
+          setPhotoData('');
+          setStep('photo_optional');
+          return;
+        }
         onStudentSuccess(res.token, res.student);
         return;
       }
@@ -81,6 +90,7 @@ export default function AuthPortal({
       setRegistrationToken(res.registrationToken);
       setGoogleEmail(res.googleProfile.email);
       setName(res.googleProfile.name || cred.user.displayName || '');
+      setPhotoData('');
       setStep('profile');
     } catch (err) {
       const code = (err as { code?: string })?.code || '';
@@ -116,6 +126,7 @@ export default function AuthPortal({
           classId: Number(classId || classes[0]?.id),
           whatsapp,
           guardianPhone,
+          photoData,
           deviceId,
         },
       });
@@ -127,10 +138,34 @@ export default function AuthPortal({
     }
   };
 
+  const handleSaveReturningPhoto = async () => {
+    if (!pendingLoginSession) return;
+    if (!photoData) {
+      onStudentSuccess(pendingLoginSession.token, pendingLoginSession.student);
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; student?: StudentProfile }>('/api/auth/preferences', {
+        method: 'PATCH',
+        token: pendingLoginSession.token,
+        body: { photoData },
+      });
+      onStudentSuccess(pendingLoginSession.token, res.student || { ...pendingLoginSession.student, photo_data: photoData });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save photo.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSwitchGoogleAccount = async () => {
     setError('');
     setRegistrationToken('');
     setGoogleEmail('');
+    setPendingLoginSession(null);
+    setPhotoData('');
     setStep('google');
     await signOut(auth).catch(() => {});
   };
@@ -268,15 +303,25 @@ export default function AuthPortal({
           <div className="flex flex-1 flex-col justify-center p-5 sm:p-8">
             <div className="mb-6">
               <p className="text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">
-                {step === 'google' ? 'Candidate Authentication' : 'Profile Verification'}
+                {step === 'google'
+                  ? 'Candidate Authentication'
+                  : step === 'photo_optional'
+                  ? 'Candidate Admit Photo'
+                  : 'Profile Verification'}
               </p>
               <h2 className="mt-1 font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
-                {step === 'google' ? 'Student Sign In' : 'Complete Student Profile'}
+                {step === 'google'
+                  ? 'Student Sign In'
+                  : step === 'photo_optional'
+                  ? 'Add Your Selfie or Photo'
+                  : 'Complete Student Profile'}
               </h2>
               <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 sm:text-sm">
                 {step === 'google'
-                  ? 'Sign in with your Google account — no OTP or password needed.'
-                  : 'One-time profile setup for your Google account.'}
+                  ? 'Sign in with your Google account — upload a quick selfie or photo right after.'
+                  : step === 'photo_optional'
+                  ? `Welcome back, ${pendingLoginSession?.student.name || 'Student'}! Take a quick live selfie or upload your photo (optional).`
+                  : 'One-time profile setup with selfie/photo for your Google account.'}
               </p>
             </div>
 
@@ -348,6 +393,34 @@ export default function AuthPortal({
                   </button>
                 </div>
               </div>
+            ) : step === 'photo_optional' && pendingLoginSession ? (
+              <div className="space-y-5">
+                <StudentPhotoPicker
+                  value={photoData}
+                  studentName={pendingLoginSession.student.name}
+                  onChange={setPhotoData}
+                  compact
+                />
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={loading || !photoData}
+                    onClick={() => void handleSaveReturningPhoto()}
+                    className="gloss-btn-emerald inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold disabled:opacity-50"
+                  >
+                    {loading ? 'Saving Photo...' : 'Save Photo & Enter Dashboard'}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => onStudentSuccess(pendingLoginSession.token, pendingLoginSession.student)}
+                    className="gloss-subpanel rounded-xl px-4 py-3 text-sm font-bold text-slate-700 hover:brightness-110 dark:text-slate-200"
+                  >
+                    Skip for Now →
+                  </button>
+                </div>
+              </div>
             ) : (
               <form onSubmit={handleCompleteProfile} className="space-y-4">
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs">
@@ -367,6 +440,13 @@ export default function AuthPortal({
                     Change Account
                   </button>
                 </div>
+
+                <StudentPhotoPicker
+                  value={photoData}
+                  studentName={name || 'Student'}
+                  onChange={setPhotoData}
+                  compact
+                />
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>

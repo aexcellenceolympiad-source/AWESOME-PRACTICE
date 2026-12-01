@@ -8,10 +8,12 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Download,
   FileText,
   Languages,
   LayoutGrid,
   Send,
+  Share2,
   ShieldAlert,
   Sparkles,
   Trophy,
@@ -19,6 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiRequest } from '../api';
+import { downloadStudentScorecardPdf } from '../utils/exports';
 import MathChemText from './MathChemText';
 import type {
   AiAnalysisReport,
@@ -26,12 +29,15 @@ import type {
   ExamQuestion,
   LeaderboardEntry,
   ReviewQuestion,
+  StudentProfile,
   StudentTestSummary,
   TopicStat,
 } from '../types';
 
 interface ExamWorkspaceProps {
+  branding?: string;
   token: string;
+  student?: StudentProfile | null;
   studentId: number;
   studentName: string;
   initialMode: 'instructions' | 'review';
@@ -81,7 +87,9 @@ function getPaletteButtonClass(state: QuestionPaletteState, isCurrent: boolean):
 }
 
 export default function ExamWorkspace({
+  branding = 'AWESOME PRACTICE',
   token,
+  student,
   studentId,
   studentName,
   initialMode,
@@ -124,6 +132,7 @@ export default function ExamWorkspace({
   } | null>(null);
   const [autoSubmitNotice, setAutoSubmitNotice] = useState('');
   const [reviewData, setReviewData] = useState<{
+    testId: number;
     testTitle: string;
     subject: string;
     difficulty: string;
@@ -131,7 +140,7 @@ export default function ExamWorkspace({
     negMarks: number;
     coveredTopics: string;
     nextTopicInfo: string;
-    attempt: AttemptResultSummary & { id?: number; totalParticipants: number; cohortPercentile: number };
+    attempt: AttemptResultSummary & { id?: number; totalParticipants: number; cohortPercentile: number; submittedAt?: string | null };
     topicStats: TopicStat[];
     questions: ReviewQuestion[];
   } | null>(null);
@@ -140,6 +149,7 @@ export default function ExamWorkspace({
   const [aiAnalysis, setAiAnalysis] = useState<AiAnalysisReport | null>(null);
   const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
   const [aiAnalysisError, setAiAnalysisError] = useState('');
+  const [bookmarkBusyId, setBookmarkBusyId] = useState<number | null>(null);
 
   // Per-question AI Tutor doubt state
   const [openDoubtQId, setOpenDoubtQId] = useState<number | null>(null);
@@ -160,8 +170,9 @@ export default function ExamWorkspace({
     setError('');
     try {
       const data = await apiRequest<{
-        attempt: AttemptResultSummary & { totalParticipants: number; cohortPercentile?: number };
+        attempt: AttemptResultSummary & { totalParticipants: number; cohortPercentile?: number; submittedAt?: string | null };
         test: {
+          id?: number;
           title: string;
           subject: string;
           difficulty?: string;
@@ -176,6 +187,7 @@ export default function ExamWorkspace({
       }>(`/api/student/attempts/${targetAttemptId}/review`, { token });
 
       setReviewData({
+        testId: data.test.id ?? selectedTest?.id ?? 0,
         testTitle: data.test.title,
         subject: data.test.subject,
         difficulty: data.test.difficulty || 'PYQ',
@@ -532,6 +544,32 @@ export default function ExamWorkspace({
       }));
     } finally {
       setDoubtLoadingQId(null);
+    }
+  };
+
+  const handleToggleBookmark = async (questionId: number) => {
+    if (!reviewData || bookmarkBusyId === questionId) return;
+    setBookmarkBusyId(questionId);
+    try {
+      const res = await apiRequest<{ ok: boolean; bookmarked: boolean }>('/api/student/bookmarks/toggle', {
+        method: 'POST',
+        token,
+        body: { questionId, testId: reviewData.testId },
+      });
+      setReviewData((prev) =>
+        prev
+          ? {
+              ...prev,
+              questions: prev.questions.map((item) =>
+                item.id === questionId ? { ...item, bookmarked: res.bookmarked } : item
+              ),
+            }
+          : prev
+      );
+    } catch {
+      // Non-fatal bookmark toggle error
+    } finally {
+      setBookmarkBusyId(null);
     }
   };
 
@@ -1324,7 +1362,7 @@ export default function ExamWorkspace({
               </div>
             )}
 
-            <div className="mt-6 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => void loadReviewByAttemptId(result.attemptId)}
@@ -1333,6 +1371,44 @@ export default function ExamWorkspace({
                 <Sparkles className="h-4 w-4" />
                 Open Solutions + Performance Coach
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadStudentScorecardPdf({
+                    branding,
+                    studentName,
+                    school: student?.school || 'Awesome Practice Candidate',
+                    className: student?.class_name || testInfo?.subject || 'Exam Track',
+                    email: student?.email || '',
+                    testTitle: testInfo?.title || 'CBT Test',
+                    subject: testInfo?.subject || 'General',
+                    score: result.score,
+                    maxScore: result.maxScore,
+                    correctCount: result.correctCount,
+                    wrongCount: result.wrongCount,
+                    unattemptedCount: result.unattemptedCount,
+                    accuracy: result.accuracy,
+                    rank: result.rank,
+                    totalParticipants,
+                    submittedAt: new Date().toISOString(),
+                  })
+                }
+                className="gloss-btn-gold inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
+              >
+                <Download className="h-4 w-4" />
+                Download Scorecard PDF
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `🏆 *${branding} Official Result*\nStudent: ${studentName}\nTest: ${testInfo?.title || 'Practice Test'}\nScore: ${result.score}/${result.maxScore} | Accuracy: ${result.accuracy}% | Rank: #${result.rank ?? 1}/${totalParticipants}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="gloss-btn-emerald inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold"
+              >
+                <Share2 className="h-4 w-4" />
+                Share on WhatsApp
+              </a>
               <button
                 type="button"
                 onClick={onExitToDashboard}
@@ -1377,10 +1453,25 @@ export default function ExamWorkspace({
                         #{row.rank}
                       </td>
                       <td className="py-2.5 pr-2 text-slate-900 dark:text-white sm:pr-3">
-                        <p>
-                          {row.studentName} {isMe ? '(You)' : ''}
-                        </p>
-                        <p className="text-[11px] font-normal text-slate-500 sm:hidden">{row.school}</p>
+                        <div className="flex items-center gap-2.5">
+                          {row.photoData ? (
+                            <img
+                              src={row.photoData}
+                              alt={row.studentName}
+                              className="h-7 w-7 shrink-0 rounded-full border border-blue-400/50 object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-blue-500/20 font-mono text-[11px] font-bold text-blue-300">
+                              {row.studentName.slice(0, 1).toUpperCase()}
+                            </span>
+                          )}
+                          <div>
+                            <p>
+                              {row.studentName} {isMe ? '(You)' : ''}
+                            </p>
+                            <p className="text-[11px] font-normal text-slate-500 sm:hidden">{row.school}</p>
+                          </div>
+                        </div>
                       </td>
                       <td className="hidden py-2.5 pr-3 text-xs text-slate-500 dark:text-slate-400 sm:table-cell">
                         {row.school}
@@ -1676,31 +1767,46 @@ export default function ExamWorkspace({
                   key={q.id}
                   className="gloss-panel rounded-3xl p-5 sm:p-6"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-mono font-bold text-blue-600 dark:text-yellow-400">
                       Q{q.number} · {q.topic}
                     </span>
-                    <span
-                      className={`inline-flex items-center gap-1 font-bold ${
-                        isUnattempted
-                          ? 'text-slate-500 dark:text-slate-400'
-                          : isCorrect
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400'
-                      }`}
-                    >
-                      {isUnattempted ? (
-                        'Unattempted'
-                      ) : isCorrect ? (
-                        <>
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Correct
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="h-3.5 w-3.5" /> Incorrect
-                        </>
-                      )}
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={bookmarkBusyId === q.id}
+                        onClick={() => void handleToggleBookmark(q.id)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+                          q.bookmarked
+                            ? 'gloss-btn-gold'
+                            : 'gloss-subpanel text-slate-600 hover:brightness-110 dark:text-slate-300'
+                        }`}
+                      >
+                        <Bookmark className="h-3 w-3" />
+                        {q.bookmarked ? 'Saved in Mistake Book' : 'Save for Revision'}
+                      </button>
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold ${
+                          isUnattempted
+                            ? 'text-slate-500 dark:text-slate-400'
+                            : isCorrect
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-red-600 dark:text-red-400'
+                        }`}
+                      >
+                        {isUnattempted ? (
+                          'Unattempted'
+                        ) : isCorrect ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Correct
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-3.5 w-3.5" /> Incorrect
+                          </>
+                        )}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
