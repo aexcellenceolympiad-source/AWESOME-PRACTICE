@@ -45,6 +45,7 @@ export interface SessionPayload {
   sub: string;
   studentId?: number;
   sid?: string;
+  did?: string;
   exp: number;
 }
 
@@ -279,15 +280,22 @@ export function requireStudent(req: AuthedRequest, res: Response, next: NextFunc
   }
 
   const studentRow = db
-    .prepare('SELECT id, active_session_id FROM students WHERE id = ?')
-    .get(payload.studentId) as { id: number; active_session_id: string } | undefined;
+    .prepare('SELECT id, active_session_id, active_device_id FROM students WHERE id = ?')
+    .get(payload.studentId) as { id: number; active_session_id: string; active_device_id: string } | undefined;
 
   if (!studentRow) {
     res.status(401).json({ error: 'Student account not found. Please sign in with Google again.', code: 'STUDENT_NOT_FOUND' });
     return;
   }
 
-  if (!studentRow.active_session_id || !payload.sid || studentRow.active_session_id !== payload.sid) {
+  const sameActiveDevice = Boolean(
+    payload.did && studentRow.active_device_id && studentRow.active_device_id === payload.did
+  );
+  const sameActiveSession = Boolean(
+    studentRow.active_session_id && payload.sid && studentRow.active_session_id === payload.sid
+  );
+
+  if (!studentRow.active_session_id || (!sameActiveSession && !sameActiveDevice)) {
     res.status(401).json({
       error: 'Session closed because you signed out or logged in from another device. Please Sign in with Google again.',
       code: 'SESSION_REPLACED',

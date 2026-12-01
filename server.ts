@@ -185,8 +185,8 @@ app.post('/api/auth/google', async (req, res) => {
     const now = new Date().toISOString();
 
     const existing = db
-      .prepare('SELECT id FROM students WHERE LOWER(email) = LOWER(?)')
-      .get(verified.email) as { id: number } | undefined;
+      .prepare('SELECT id, active_session_id, active_device_id FROM students WHERE LOWER(email) = LOWER(?)')
+      .get(verified.email) as { id: number; active_session_id: string; active_device_id: string } | undefined;
 
     if (!existing) {
       const registrationToken = signGoogleRegistrationToken({
@@ -205,16 +205,20 @@ app.post('/api/auth/google', async (req, res) => {
       return;
     }
 
-    const sessionId = crypto.randomUUID();
+    const sessionId =
+      deviceId && existing.active_device_id === deviceId && existing.active_session_id
+        ? existing.active_session_id
+        : crypto.randomUUID();
     db.prepare(`
       UPDATE students
       SET google_uid = ?, email_verified = 1, active_session_id = ?, active_device_id = ?, last_login_at = ?
       WHERE id = ?
     `).run(verified.uid, sessionId, deviceId, now, existing.id);
 
+    scheduleAutoCloudBackup('student_login');
     const student = getPublicStudentProfile(existing.id);
     const token = signToken(
-      { role: 'student', sub: verified.email, studentId: existing.id, sid: sessionId },
+      { role: 'student', sub: verified.email, studentId: existing.id, sid: sessionId, did: deviceId || undefined },
       STUDENT_PERMANENT_SESSION_TTL_SECONDS
     );
 
@@ -319,9 +323,10 @@ app.post('/api/auth/google/complete', (req, res) => {
       studentId = Number(insertRes.lastInsertRowid);
     }
 
+    scheduleAutoCloudBackup('student_signup');
     const student = getPublicStudentProfile(studentId);
     const token = signToken(
-      { role: 'student', sub: verified.email, studentId, sid: sessionId },
+      { role: 'student', sub: verified.email, studentId, sid: sessionId, did: deviceId || undefined },
       STUDENT_PERMANENT_SESSION_TTL_SECONDS
     );
 
@@ -335,6 +340,7 @@ app.post('/api/auth/logout', requireStudent, (req: AuthedRequest, res) => {
   db.prepare("UPDATE students SET active_session_id = '', active_device_id = '' WHERE id = ?").run(
     req.auth?.studentId
   );
+  scheduleAutoCloudBackup('student_logout');
   res.json({ ok: true });
 });
 
@@ -370,6 +376,7 @@ app.patch('/api/auth/preferences', requireStudent, (req: AuthedRequest, res) => 
     db.prepare('UPDATE students SET class_id = ? WHERE id = ?').run(classId, studentId);
   }
 
+  scheduleAutoCloudBackup('student_preferences');
   const updated = getPublicStudentProfile(studentId) as { email_alerts?: number } | undefined;
   res.json({
     ok: true,
