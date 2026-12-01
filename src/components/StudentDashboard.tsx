@@ -169,6 +169,16 @@ export default function StudentDashboard({
   };
 
   const formatScheduleTimingSummary = (sc: UpcomingScheduleInfo) => {
+    const repeatDays = Math.max(1, Math.round(Number(sc.repeat_every_days) || 1));
+    const dayBadge =
+      repeatDays === 1
+        ? 'Daily'
+        : repeatDays === 2
+        ? 'Alternate Day (Every 2 Days)'
+        : repeatDays === 7
+        ? 'Weekly (Every 7 Days)'
+        : `${repeatDays - 1} Day Gap (Every ${repeatDays} Days)`;
+
     if (sc.custom_times_json) {
       try {
         const parsed = JSON.parse(sc.custom_times_json) as unknown;
@@ -183,14 +193,14 @@ export default function StudentDashboard({
               return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
             });
           if (labels.length > 0) {
-            return `${labels.length} test(s)/day · Daily at ${labels.join(', ')}`;
+            return `${dayBadge} · ${labels.length} test(s) at ${labels.join(', ')}`;
           }
         }
       } catch {
         // Fallback to interval formatting
       }
     }
-    return `${formatIntervalBadge(sc.interval_mins)}${sc.start_time ? ` · From ${sc.start_time}` : ''}${
+    return `${dayBadge} · ${formatIntervalBadge(sc.interval_mins)}${sc.start_time ? ` · From ${sc.start_time}` : ''}${
       sc.expire_time === '00:00'
         ? ' · Pauses after 12 AM'
         : sc.expire_time
@@ -500,7 +510,9 @@ export default function StudentDashboard({
                             {formatCountdown(sc.next_run_at)}
                           </p>
                           <p className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
-                            {new Date(sc.next_run_at).toLocaleTimeString('en-IN', {
+                            {new Date(sc.next_run_at).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
                               hour: '2-digit',
                               minute: '2-digit',
                             })}

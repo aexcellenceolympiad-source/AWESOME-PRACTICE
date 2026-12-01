@@ -75,6 +75,7 @@ export interface UpcomingScheduleInfo {
   start_time?: string;
   expire_time?: string;
   custom_times_json?: string;
+  repeat_every_days?: number;
   timezone?: string;
   topics_per_test: number;
   current_topic_index: number;
@@ -178,6 +179,7 @@ export interface ScheduleRecord {
   frequency_per_day: number;
   interval_mins: number;
   custom_times_json?: string;
+  repeat_every_days?: number;
   timezone: string;
   is_active: number;
   last_generated_at: string | null;

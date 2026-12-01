@@ -424,7 +424,7 @@ app.get('/api/student/dashboard', requireStudent, (req: AuthedRequest, res) => {
   const upcomingSchedules = db
     .prepare(`
       SELECT id, title, board, subject, difficulty, question_count, duration_mins, frequency_per_day,
-             interval_mins, start_time, expire_time, custom_times_json, timezone,
+             interval_mins, start_time, expire_time, custom_times_json, repeat_every_days, timezone,
              topics_per_test, current_topic_index, topics_json, next_run_at, is_active
       FROM schedules
       WHERE class_id = ? AND is_active = 1
@@ -1343,6 +1343,7 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
     ? rawCustomTimes[rawCustomTimes.length - 1]
     : String(b.expireTime || '00:00').trim() || '00:00';
   const intervalMins = Math.max(15, Math.min(1440, Math.round(Number(b.intervalMins || 120))));
+  const repeatEveryDays = Math.max(1, Math.min(90, Math.round(Number(b.repeatEveryDays ?? b.repeat_every_days ?? 1) || 1)));
   const timezone = String(b.timezone || 'Asia/Kolkata').trim() || 'Asia/Kolkata';
 
   if (!title || !resolvedClass || !subject || !syllabus) {
@@ -1361,7 +1362,8 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
     intervalMins,
     timezone,
     10,
-    customTimes
+    customTimes,
+    repeatEveryDays
   );
 
   const info = db
@@ -1369,8 +1371,8 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
       INSERT INTO schedules (
         title, class_id, board, subject, syllabus, topics_json, topics_per_test, current_topic_index,
         pyq_reference, difficulty, question_count, marks_per_q, neg_marks, duration_mins,
-        start_time, expire_time, frequency_per_day, interval_mins, custom_times_json, timezone, is_active, next_run_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        start_time, expire_time, frequency_per_day, interval_mins, custom_times_json, repeat_every_days, timezone, is_active, next_run_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
     `)
     .run(
       title,
@@ -1391,14 +1393,21 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
       dailySlotsCount,
       intervalMins,
       customTimesJson,
+      repeatEveryDays,
       timezone,
       nextRunAt,
       new Date().toISOString()
     );
 
+  const dayCadenceLabel =
+    repeatEveryDays === 1
+      ? 'Daily'
+      : repeatEveryDays === 2
+      ? 'Alternate day (1 day gap)'
+      : `Every ${repeatEveryDays} days (${repeatEveryDays - 1} day gap)`;
   const timingLabel = useCustomTimes
-    ? `Daily at ${customTimes.join(', ')} (${dailySlotsCount} test/day)`
-    : `${intervalMins >= 60 && intervalMins % 60 === 0 ? `Every ${intervalMins / 60} hr(s)` : `Every ${intervalMins} min(s)`} (${startTime}–${expireTime}, ${dailySlotsCount} slots/day)`;
+    ? `${dayCadenceLabel} at ${customTimes.join(', ')} (${dailySlotsCount} test/day)`
+    : `${dayCadenceLabel}, ${intervalMins >= 60 && intervalMins % 60 === 0 ? `Every ${intervalMins / 60} hr(s)` : `Every ${intervalMins} min(s)`} (${startTime}–${expireTime}, ${dailySlotsCount} slots/day)`;
 
   logAutomation(
     'Automation Schedule Created',
@@ -1414,6 +1423,7 @@ app.post('/api/admin/schedules', requireAdmin, (req, res) => {
     board,
     nextRunAt,
     dailySlotsCount,
+    repeatEveryDays,
   });
 });
 
@@ -1564,6 +1574,13 @@ app.patch('/api/admin/schedules/:id', requireAdmin, (req, res) => {
     timingChanged = true;
   }
 
+  const repeatRaw = b.repeatEveryDays ?? b.repeat_every_days;
+  if (repeatRaw !== undefined) {
+    const rd = Math.max(1, Math.min(90, Math.round(Number(repeatRaw) || 1)));
+    db.prepare('UPDATE schedules SET repeat_every_days = ? WHERE id = ?').run(rd, id);
+    timingChanged = true;
+  }
+
   if (typeof b.timezone === 'string' && b.timezone.trim()) {
     db.prepare('UPDATE schedules SET timezone = ? WHERE id = ?').run(b.timezone.trim(), id);
     timingChanged = true;
@@ -1577,13 +1594,14 @@ app.patch('/api/admin/schedules/:id', requireAdmin, (req, res) => {
   let updatedDailySlotsCount: number | undefined;
   if (timingChanged) {
     const row = db
-      .prepare('SELECT start_time, expire_time, interval_mins, custom_times_json, timezone FROM schedules WHERE id = ?')
+      .prepare('SELECT start_time, expire_time, interval_mins, custom_times_json, repeat_every_days, timezone FROM schedules WHERE id = ?')
       .get(id) as
       | {
           start_time: string;
           expire_time: string;
           interval_mins: number;
           custom_times_json: string;
+          repeat_every_days?: number;
           timezone: string;
         }
       | undefined;
@@ -1594,7 +1612,8 @@ app.patch('/api/admin/schedules/:id', requireAdmin, (req, res) => {
         row.interval_mins,
         row.timezone || 'Asia/Kolkata',
         10,
-        row.custom_times_json
+        row.custom_times_json,
+        row.repeat_every_days || 1
       );
       updatedNextRunAt = nextRunAt;
       updatedDailySlotsCount = dailySlotsCount;

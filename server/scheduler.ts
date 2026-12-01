@@ -394,14 +394,19 @@ export function computeNextRunIso(
   intervalMinsRaw: number,
   timeZone = 'Asia/Kolkata',
   minLeadSeconds = 60,
-  customTimesInput?: unknown
+  customTimesInput?: unknown,
+  repeatEveryDaysRaw = 1,
+  options?: { afterGeneration?: boolean; anchorMs?: number }
 ): {
   nextRunAt: string;
   intervalMins: number;
   dailySlotsCount: number;
+  repeatEveryDays: number;
 } {
   const safeTz = timeZone || 'Asia/Kolkata';
   const customTimes = normalizeCustomTimes(customTimesInput);
+  const repeatEveryDays = Math.max(1, Math.min(90, Math.round(Number(repeatEveryDaysRaw) || 1)));
+  const afterGeneration = Boolean(options?.afterGeneration);
 
   let intervalMins = Math.max(15, Math.min(1440, Math.round(Number(intervalMinsRaw) || 120)));
   let slotMinutes: number[];
@@ -419,15 +424,26 @@ export function computeNextRunIso(
 
   const nowMs = Date.now();
   const minTargetMs = nowMs + minLeadSeconds * 1000;
-  const zNow = getZonedDateParts(nowMs, safeTz);
+  const baseMs =
+    options?.anchorMs && Number.isFinite(options.anchorMs) ? options.anchorMs : nowMs;
+  const zBase = getZonedDateParts(baseMs, safeTz);
 
-  // Check today's and tomorrow's slots (plus yesterday in case of past-midnight wrap)
-  for (let dayOffset = -1; dayOffset <= 2; dayOffset++) {
+  // When creating/editing, start from today (0) or tomorrow (1) so the first test doesn't wait N extra days.
+  // After a test actually runs (afterGeneration), allow remaining slots on the same active day (0),
+  // then jump by +repeatEveryDays (e.g. +2 for alternate day / 1-day gap, +3 for 2-day gap).
+  const candidateDayOffsets: number[] = afterGeneration ? [0] : [-1, 0, 1, 2];
+  if (afterGeneration) {
+    for (let mult = 1; mult <= 20; mult++) {
+      candidateDayOffsets.push(mult * repeatEveryDays);
+    }
+  }
+
+  for (const dayOffset of candidateDayOffsets) {
     for (const slotMin of slotMinutes) {
       const candidateMs = zonedWallClockToUtcMs(
-        zNow.year,
-        zNow.month,
-        zNow.day + dayOffset,
+        zBase.year,
+        zBase.month,
+        zBase.day + dayOffset,
         slotMin,
         safeTz
       );
@@ -436,15 +452,17 @@ export function computeNextRunIso(
           nextRunAt: new Date(candidateMs).toISOString(),
           intervalMins,
           dailySlotsCount: slotMinutes.length,
+          repeatEveryDays,
         };
       }
     }
   }
 
   return {
-    nextRunAt: new Date(nowMs + intervalMins * 60 * 1000).toISOString(),
+    nextRunAt: new Date(nowMs + repeatEveryDays * 24 * 60 * 60 * 1000).toISOString(),
     intervalMins,
     dailySlotsCount: slotMinutes.length,
+    repeatEveryDays,
   };
 }
 
@@ -498,6 +516,8 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
         frequency_per_day: number;
         interval_mins: number;
         custom_times_json?: string;
+        repeat_every_days?: number;
+        next_run_at?: string;
         timezone: string;
       }
     | undefined;
@@ -554,13 +574,23 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
     questionCount: schedule.question_count,
   });
 
+  const prevScheduledMs = schedule.next_run_at ? Date.parse(schedule.next_run_at) : NaN;
+  const nowMs = Date.now();
+  const usePrevAsAnchor =
+    triggeredBy === 'scheduler' &&
+    Number.isFinite(prevScheduledMs) &&
+    prevScheduledMs <= nowMs &&
+    nowMs - prevScheduledMs <= 24 * 60 * 60 * 1000;
+
   const { nextRunAt } = computeNextRunIso(
     schedule.start_time,
     schedule.expire_time,
     schedule.interval_mins || 120,
     schedule.timezone || 'Asia/Kolkata',
     90,
-    schedule.custom_times_json
+    schedule.custom_times_json,
+    schedule.repeat_every_days || 1,
+    { afterGeneration: true, anchorMs: usePrevAsAnchor ? prevScheduledMs : nowMs }
   );
 
   const now = new Date();

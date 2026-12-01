@@ -148,6 +148,7 @@ export function initDatabase(): void {
       frequency_per_day INTEGER NOT NULL,
       interval_mins INTEGER NOT NULL DEFAULT 120,
       custom_times_json TEXT NOT NULL DEFAULT '[]',
+      repeat_every_days INTEGER NOT NULL DEFAULT 1,
       timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
       is_active INTEGER NOT NULL DEFAULT 1,
       last_generated_at TEXT,
@@ -252,6 +253,7 @@ export function initDatabase(): void {
   ensureColumn('schedules', 'current_topic_index', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('schedules', 'interval_mins', 'INTEGER NOT NULL DEFAULT 120');
   ensureColumn('schedules', 'custom_times_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn('schedules', 'repeat_every_days', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('schedules', 'board', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('schedules', 'timezone', "TEXT NOT NULL DEFAULT 'Asia/Kolkata'");
   ensureColumn('tests', 'board', "TEXT NOT NULL DEFAULT ''");

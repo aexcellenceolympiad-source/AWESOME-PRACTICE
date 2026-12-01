@@ -109,6 +109,26 @@ function adjustTimeSlotsCount(currentTimes: string[], targetCountRaw: number): s
   return next;
 }
 
+const REPEAT_DAY_PRESETS = [1, 2, 3, 4, 5, 7, 14];
+
+function formatRepeatDaysLabel(daysRaw?: number): string {
+  const days = Math.max(1, Math.round(Number(daysRaw) || 1));
+  if (days === 1) return 'Every Day (Daily · 0 Gap)';
+  if (days === 2) return '1-1 Din Chhod Ke (Every 2 Days)';
+  if (days === 3) return '2-2 Din Chhod Ke (Every 3 Days)';
+  if (days === 7) return 'Weekly (6 Din Chhod Ke / Every 7 Days)';
+  if (days === 14) return 'Every 2 Weeks (13 Din Chhod Ke)';
+  return `${days - 1} Din Chhod Ke (Every ${days} Days)`;
+}
+
+function formatRepeatDaysShort(daysRaw?: number): string {
+  const days = Math.max(1, Math.round(Number(daysRaw) || 1));
+  if (days === 1) return 'Daily';
+  if (days === 2) return 'Alternate Day (Every 2 Days)';
+  if (days === 7) return 'Weekly (Every 7 Days)';
+  return `${days - 1} Day Gap (Every ${days} Days)`;
+}
+
 function formatIntervalLabel(mins: number): string {
   const safe = Math.max(15, Math.round(Number(mins) || 120));
   if (safe % 60 === 0) {
@@ -318,6 +338,8 @@ export default function AdminMissionControl({
     startTime: '09:00',
     expireTime: '00:00',
     intervalMins: '120',
+    repeatEveryDays: '1',
+    customRepeatDaysMode: false,
     timezone: 'Asia/Kolkata',
   });
   const [schedForm, setSchedForm] = useState({
@@ -340,6 +362,8 @@ export default function AdminMissionControl({
     expireTime: '00:00',
     intervalMins: '120',
     customIntervalMode: false,
+    repeatEveryDays: '1',
+    customRepeatDaysMode: false,
     timezone:
       typeof Intl !== 'undefined'
         ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'
@@ -609,6 +633,8 @@ export default function AdminMissionControl({
         return;
       }
 
+      const repeatEveryDaysNum = Math.max(1, Math.min(90, Math.round(Number(schedForm.repeatEveryDays) || 1)));
+
       const showBoard = isSchoolClass7To12Selected(classes, schedForm.classId, schedForm.customClassName);
       const res = await apiRequest<{ id: number; topicCount: number; dailySlotsCount?: number }>(
         '/api/admin/schedules',
@@ -634,6 +660,7 @@ export default function AdminMissionControl({
             startTime: schedForm.startTime,
             expireTime: schedForm.expireTime,
             intervalMins: intervalNum,
+            repeatEveryDays: repeatEveryDaysNum,
             timezone: schedForm.timezone,
           },
         }
@@ -648,9 +675,10 @@ export default function AdminMissionControl({
         pyqReference: '',
       }));
       onRefreshPublicConfig();
+      const cadencePrefix = formatRepeatDaysShort(repeatEveryDaysNum);
       const timingSummary = useCustom
-        ? `Daily at ${cleanedTimes.map(formatHHMM12).join(', ')} (${cleanedTimes.length} test/day)`
-        : `${formatIntervalLabel(intervalNum)}, ${res.dailySlotsCount ?? 1} slot(s)/day`;
+        ? `${cadencePrefix} at ${cleanedTimes.map(formatHHMM12).join(', ')} (${cleanedTimes.length} test/day)`
+        : `${cadencePrefix} · ${formatIntervalLabel(intervalNum)}, ${res.dailySlotsCount ?? 1} slot(s)/day`;
       showNotice(
         'success',
         `Auto Schedule armed with ${res.topicCount} topic(s) · ${timingSummary}. Next test auto-generates on schedule or via "Generate Now".`
@@ -667,6 +695,7 @@ export default function AdminMissionControl({
       return;
     }
     const existingCustomTimes = parseCustomTimesJson(sc.custom_times_json);
+    const repeatDaysNum = Math.max(1, Math.min(90, Math.round(Number(sc.repeat_every_days) || 1)));
     setEditForm({
       title: sc.title,
       classId: String(sc.class_id),
@@ -686,6 +715,8 @@ export default function AdminMissionControl({
       startTime: sc.start_time || '09:00',
       expireTime: sc.expire_time || '00:00',
       intervalMins: String(sc.interval_mins || 120),
+      repeatEveryDays: String(repeatDaysNum),
+      customRepeatDaysMode: !REPEAT_DAY_PRESETS.includes(repeatDaysNum),
       timezone: sc.timezone || 'Asia/Kolkata',
     });
     setEditingScheduleId(sc.id);
@@ -724,6 +755,7 @@ export default function AdminMissionControl({
           startTime: editForm.startTime,
           expireTime: editForm.expireTime,
           intervalMins: Math.max(15, Math.min(1440, Math.round(Number(editForm.intervalMins) || 120))),
+          repeatEveryDays: Math.max(1, Math.min(90, Math.round(Number(editForm.repeatEveryDays) || 1))),
           timezone: editForm.timezone,
         },
       });
@@ -1448,6 +1480,84 @@ function triggerAeoScheduler() {
                       </div>
                     </div>
 
+                    {/* Repeat Days Gap Selector (Daily vs Alternate / Every N Days) */}
+                    <div className="mt-3 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-900 dark:text-white">
+                          Test Day Gap (Kitne Din Chhod Ke Test Hoga)
+                        </label>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Rozana (Daily), 1-1 din chhod ke (Alternate Day), 2-2 din chhod ke, ya koi bhi custom gap chunein.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!schedForm.customRepeatDaysMode ? (
+                          <select
+                            value={
+                              REPEAT_DAY_PRESETS.includes(Number(schedForm.repeatEveryDays))
+                                ? schedForm.repeatEveryDays
+                                : 'custom'
+                            }
+                            onChange={(e) => {
+                              if (e.target.value === 'custom') {
+                                setSchedForm({ ...schedForm, customRepeatDaysMode: true });
+                              } else {
+                                setSchedForm({
+                                  ...schedForm,
+                                  repeatEveryDays: e.target.value,
+                                  customRepeatDaysMode: false,
+                                });
+                              }
+                            }}
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                          >
+                            {REPEAT_DAY_PRESETS.map((d) => (
+                              <option key={d} value={String(d)}>
+                                {formatRepeatDaysLabel(d)}
+                              </option>
+                            ))}
+                            <option value="custom">Custom Gap (Kitne Din Chhod Ke...)</option>
+                          </select>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              Gap Days:
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={89}
+                              value={Math.max(0, (Number(schedForm.repeatEveryDays) || 1) - 1)}
+                              onChange={(e) => {
+                                const gap = Math.max(0, Math.min(89, Math.round(Number(e.target.value) || 0)));
+                                setSchedForm({ ...schedForm, repeatEveryDays: String(gap + 1) });
+                              }}
+                              className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-950"
+                            />
+                            <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                              (Every {Math.max(1, Number(schedForm.repeatEveryDays) || 1)} day(s))
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSchedForm({
+                                  ...schedForm,
+                                  customRepeatDaysMode: false,
+                                  repeatEveryDays: REPEAT_DAY_PRESETS.includes(Number(schedForm.repeatEveryDays))
+                                    ? schedForm.repeatEveryDays
+                                    : '1',
+                                })
+                              }
+                              className="rounded-lg border border-slate-300 p-1 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                              title="Back to presets"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
                     {schedForm.scheduleMode === 'custom_times' ? (
                       <div className="mt-4 space-y-3">
                         <div className="flex flex-wrap items-center gap-3">
@@ -1538,7 +1648,7 @@ function triggerAeoScheduler() {
 
                         <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs dark:border-blue-900/50 dark:bg-blue-950/30">
                           <span className="font-semibold text-blue-900 dark:text-blue-200">
-                            Daily Schedule Summary ({Array.from(new Set(schedForm.customTimes.filter(Boolean))).length} test(s)/day):{' '}
+                            {formatRepeatDaysShort(Number(schedForm.repeatEveryDays))} · {Array.from(new Set(schedForm.customTimes.filter(Boolean))).length} test(s) on active day:{' '}
                           </span>
                           <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
                             {Array.from(new Set(schedForm.customTimes.filter(Boolean)))
@@ -1634,8 +1744,7 @@ function triggerAeoScheduler() {
                         <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs dark:border-blue-900/50 dark:bg-blue-950/30">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold text-blue-900 dark:text-blue-200">
-                              Daily Auto-Generation Times ({previewDailySlots.length} test(s)/day ·{' '}
-                              {formatIntervalLabel(schedIntervalNum)})
+                              {formatRepeatDaysShort(Number(schedForm.repeatEveryDays))} · {previewDailySlots.length} test(s)/active day ({formatIntervalLabel(schedIntervalNum)})
                             </span>
                             <span className="font-mono text-[11px] text-blue-700 dark:text-blue-300">
                               TZ: {schedForm.timezone} ·{' '}
@@ -1647,7 +1756,9 @@ function triggerAeoScheduler() {
                           <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
                             {previewDailySlots.join(' → ')} →{' '}
                             <span className="font-semibold text-blue-800 dark:text-blue-300">
-                              Resumes next day at {previewDailySlots[0]}
+                              {Number(schedForm.repeatEveryDays) > 1
+                                ? `Resumes after ${Number(schedForm.repeatEveryDays)} days at ${previewDailySlots[0]}`
+                                : `Resumes next day at ${previewDailySlots[0]}`}
                             </span>
                           </p>
                         </div>
@@ -1677,13 +1788,14 @@ function triggerAeoScheduler() {
                     const currentIdx = sc.current_topic_index % totalTopics;
                     const upcomingTopic = topicsArr[currentIdx] || sc.subject;
                     const intervalVal = sc.interval_mins || 120;
+                    const repeatDaysVal = Math.max(1, Math.round(Number(sc.repeat_every_days) || 1));
                     const customTimes = parseCustomTimesJson(sc.custom_times_json);
                     const cutoffDisplay =
                       sc.expire_time === '00:00' ? '12:00 AM Cutoff' : `Until ${sc.expire_time}`;
                     const timingBadge =
                       customTimes.length > 0
-                        ? `${customTimes.length} test(s)/day (${customTimes.map(formatHHMM12).join(', ')})`
-                        : `${formatIntervalLabel(intervalVal)} (${sc.start_time} · ${cutoffDisplay})`;
+                        ? `${formatRepeatDaysShort(repeatDaysVal)} · ${customTimes.length} test(s) (${customTimes.map(formatHHMM12).join(', ')})`
+                        : `${formatRepeatDaysShort(repeatDaysVal)} · ${formatIntervalLabel(intervalVal)} (${sc.start_time} · ${cutoffDisplay})`;
                     const isEditingThis = editingScheduleId === sc.id;
 
                     return (
@@ -1726,6 +1838,28 @@ function triggerAeoScheduler() {
                               <Pencil className="h-3.5 w-3.5" />
                               {isEditingThis ? 'Close Edit' : 'Edit Time & Details'}
                             </button>
+
+                            <select
+                              title="Day Frequency (Kitne Din Chhod Ke)"
+                              value={String(repeatDaysVal)}
+                              onChange={(e) =>
+                                void handlePatchSchedule(
+                                  sc.id,
+                                  { repeat_every_days: Number(e.target.value) },
+                                  `Updated "${sc.title}" schedule frequency to ${formatRepeatDaysLabel(Number(e.target.value))}.`
+                                )
+                              }
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+                            >
+                              {!REPEAT_DAY_PRESETS.includes(repeatDaysVal) && (
+                                <option value={String(repeatDaysVal)}>{formatRepeatDaysLabel(repeatDaysVal)}</option>
+                              )}
+                              {REPEAT_DAY_PRESETS.map((d) => (
+                                <option key={d} value={String(d)}>
+                                  {formatRepeatDaysLabel(d)}
+                                </option>
+                              ))}
+                            </select>
 
                             {customTimes.length === 0 && (
                               <select
@@ -2040,6 +2174,73 @@ function triggerAeoScheduler() {
                                     Fixed Interval
                                   </button>
                                 </div>
+                              </div>
+
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
+                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                  Day Frequency (Kitne Din Chhod Ke):
+                                </span>
+                                {!editForm.customRepeatDaysMode ? (
+                                  <select
+                                    value={
+                                      REPEAT_DAY_PRESETS.includes(Number(editForm.repeatEveryDays))
+                                        ? editForm.repeatEveryDays
+                                        : 'custom'
+                                    }
+                                    onChange={(e) => {
+                                      if (e.target.value === 'custom') {
+                                        setEditForm({ ...editForm, customRepeatDaysMode: true });
+                                      } else {
+                                        setEditForm({
+                                          ...editForm,
+                                          repeatEveryDays: e.target.value,
+                                          customRepeatDaysMode: false,
+                                        });
+                                      }
+                                    }}
+                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                                  >
+                                    {REPEAT_DAY_PRESETS.map((d) => (
+                                      <option key={d} value={String(d)}>
+                                        {formatRepeatDaysLabel(d)}
+                                      </option>
+                                    ))}
+                                    <option value="custom">Custom Gap (Kitne Din Chhod Ke...)</option>
+                                  </select>
+                                ) : (
+                                  <div className="flex items-center gap-2">
+                                    <label className="text-[11px] font-semibold">Gap Days:</label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={89}
+                                      value={Math.max(0, (Number(editForm.repeatEveryDays) || 1) - 1)}
+                                      onChange={(e) => {
+                                        const gap = Math.max(0, Math.min(89, Math.round(Number(e.target.value) || 0)));
+                                        setEditForm({ ...editForm, repeatEveryDays: String(gap + 1) });
+                                      }}
+                                      className="w-16 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs font-bold dark:border-slate-700 dark:bg-slate-900"
+                                    />
+                                    <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                                      (Every {Math.max(1, Number(editForm.repeatEveryDays) || 1)} day(s))
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditForm({
+                                          ...editForm,
+                                          customRepeatDaysMode: false,
+                                          repeatEveryDays: REPEAT_DAY_PRESETS.includes(Number(editForm.repeatEveryDays))
+                                            ? editForm.repeatEveryDays
+                                            : '1',
+                                        })
+                                      }
+                                      className="rounded border border-slate-300 p-1 text-slate-500 dark:border-slate-700"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                )}
                               </div>
 
                               {editForm.scheduleMode === 'custom_times' ? (
