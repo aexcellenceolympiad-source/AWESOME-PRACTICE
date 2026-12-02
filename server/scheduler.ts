@@ -713,7 +713,7 @@ export async function runSchedulerTick(): Promise<{
           generated += 1;
         } catch (err) {
           const msg = sanitizeEngineError(err);
-          const backoffMs = isQuotaExceededError(err) ? 60 * 60 * 1000 : 10 * 60 * 1000;
+          const backoffMs = isQuotaExceededError(err) ? 60 * 60 * 1000 : 2 * 60 * 1000;
           const retryAt = new Date(Date.now() + backoffMs).toISOString();
           db.prepare('UPDATE schedules SET last_error = ?, next_run_at = ? WHERE id = ?').run(msg, retryAt, sc.id);
           logAutomation('Auto Schedule Failed', 'error', `${sc.title}: ${msg}`, sc.id, null);

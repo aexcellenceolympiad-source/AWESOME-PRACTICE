@@ -1883,14 +1883,15 @@ app.delete('/api/admin/schedules/:id', requireAdmin, (req, res) => {
 });
 
 app.post('/api/admin/schedules/:id/run-now', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
   try {
-    const id = Number(req.params.id);
     const out = await executeScheduleNow(id, 'manual');
     res.json({ ok: true, ...out });
   } catch (err) {
     const msg = sanitizeEngineError(err);
     const status = err instanceof EngineError ? err.statusCode : isQuotaExceededError(err) ? 429 : 500;
-    logAutomation('Manual Schedule Run Failed', 'error', msg, Number(req.params.id), null);
+    db.prepare('UPDATE schedules SET last_error = ? WHERE id = ?').run(msg, id);
+    logAutomation('Manual Schedule Run Failed', 'error', msg, id, null);
     res.status(status).json({ error: msg });
   }
 });

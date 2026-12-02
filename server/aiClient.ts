@@ -77,8 +77,31 @@ function formatDurationHuman(totalSeconds: number): string {
   return `${Math.max(1, Math.ceil(totalSeconds))}s`;
 }
 
+function extractInnerErrorMessage(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+    return trimmed;
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      error?: { message?: string; status?: string; code?: number };
+      message?: string;
+    };
+    const inner = parsed?.error?.message || parsed?.message;
+    if (inner && typeof inner === 'string') {
+      const codePrefix = parsed?.error?.code ? `(${parsed.error.code}) ` : '';
+      return `${codePrefix}${inner}`;
+    }
+  } catch {
+    const msgMatch = trimmed.match(/"message"\s*:\s*"([^"]+)"/);
+    if (msgMatch?.[1]) return msgMatch[1];
+  }
+  return trimmed;
+}
+
 export function sanitizeEngineError(err: unknown): string {
   const raw = getErrorRawMessage(err);
+  const extracted = extractInnerErrorMessage(raw);
 
   if (!hasConfiguredEngineKey()) {
     return 'Question engine is not configured on the server.';
@@ -87,23 +110,31 @@ export function sanitizeEngineError(err: unknown): string {
   if (isQuotaExceededError(err)) {
     const delaySec = parseRetryDelaySeconds(raw);
     const waitNote = delaySec ? ` (next reset in ~${formatDurationHuman(delaySec)})` : '';
-    return `Daily Free Tier generation limit reached${waitNote}. Tip: Use 15-25 MCQs per test (1 request/test), enable billing on your server key for high daily limits, or publish immediately via Manual JSON Import.`;
+    return `Daily Free Tier generation limit reached${waitNote}. Tip: Use 15-25 MCQs per test, enable billing on your server key, or publish immediately via Manual JSON Import.`;
   }
 
-  if (/PERMISSION_DENIED|API_KEY_INVALID|API key not valid|\b403\b|\b400\b.*API.?key/i.test(raw)) {
-    return 'Server question-engine key is invalid or restricted. Please verify your server environment key.';
+  if (/PERMISSION_DENIED|API_KEY_INVALID|API key not valid|\b403\b|\b400\b.*API.?key/i.test(extracted)) {
+    return 'Server question-engine key is invalid or restricted. Please verify GEMINI_API_KEY in server environment variables.';
   }
 
-  if (/NOT_FOUND|\b404\b/i.test(raw)) {
-    return 'Question-generation service endpoint was unavailable. Please retry in a moment.';
+  if (/NOT_FOUND|\b404\b/i.test(extracted)) {
+    return 'Question-generation model endpoint was unavailable. Please retry in a moment.';
   }
 
-  if (/timeout|timed out|ETIMEDOUT|ECONNRESET|fetch failed|network/i.test(raw)) {
-    return 'Question engine connection timed out. Please try again with 20-25 MCQs or retry in a few seconds.';
+  if (/503|UNAVAILABLE|overloaded|high demand|try again later/i.test(extracted)) {
+    return 'Question engine is temporarily busy due to high server demand. Retrying automatically — or click Generate Now in 30 seconds.';
+  }
+
+  if (/timeout|timed out|ETIMEDOUT|ECONNRESET|fetch failed|network|aborted/i.test(extracted)) {
+    return 'Question engine connection timed out. Try smaller batches (10-20 MCQs) or retry in a few seconds.';
+  }
+
+  if (/JSON|SyntaxError|Unexpected token|Unterminated string/i.test(extracted)) {
+    return 'Question engine returned a partial response. Please retry Generate Now (smaller batches enabled automatically).';
   }
 
   // Strip any provider/model/URL references so zero AI brand names appear in UI
-  const cleaned = raw
+  const cleaned = extracted
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/gemini[\w.-]*/gi, 'question-engine')
     .replace(/\bgoogle\b/gi, 'upstream')
@@ -112,7 +143,7 @@ export function sanitizeEngineError(err: unknown): string {
     .trim();
 
   if (!cleaned || cleaned.startsWith('{') || cleaned.length > 260) {
-    return 'Question engine could not complete the request right now. Please try again or use Manual JSON Import.';
+    return 'Question engine experienced a temporary service error. Please retry Generate Now or use Manual JSON Import.';
   }
   return cleaned;
 }
@@ -129,6 +160,22 @@ export class EngineError extends Error {
   }
 }
 
+async function withHardTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: NodeJS.Timeout | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function generateContentWithFallback(
   buildParams: (model: string) => Omit<GenerateContentParameters, 'model'>,
   options?: {
@@ -142,8 +189,8 @@ export async function generateContentWithFallback(
     throw new EngineError('Question engine is not configured on the server.', 503, false);
   }
 
-  const perAttemptTimeoutMs = Math.max(4000, options?.perAttemptTimeoutMs ?? 45000);
-  const maxTotalMs = Math.max(perAttemptTimeoutMs, options?.maxTotalMs ?? 120000);
+  const perAttemptTimeoutMs = Math.max(4000, options?.perAttemptTimeoutMs ?? 30000);
+  const maxTotalMs = Math.max(perAttemptTimeoutMs, options?.maxTotalMs ?? 75000);
   const models = options?.modelChain && options.modelChain.length > 0 ? options.modelChain : MODEL_FALLBACK_CHAIN;
   const startedAt = Date.now();
   let lastError: unknown = null;
@@ -155,24 +202,14 @@ export async function generateContentWithFallback(
       break;
     }
 
-    const remainingTotal = maxTotalMs - (Date.now() - startedAt);
-    const effectiveTimeout = Math.max(4000, Math.min(perAttemptTimeoutMs, remainingTotal));
-
-    const ai = new GoogleGenAI({
-      apiKey: apiKeys[keyIdx],
-      httpOptions: {
-        timeout: effectiveTimeout,
-        retryOptions: { attempts: 1 },
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
-
     for (const model of models) {
-      if (Date.now() - startedAt >= maxTotalMs) {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed >= maxTotalMs) {
         break;
       }
+
+      const remainingTotal = maxTotalMs - elapsed;
+      const effectiveTimeout = Math.max(4000, Math.min(perAttemptTimeoutMs, remainingTotal));
 
       const slotKey = `${keyIdx}:${model}`;
       const cooledUntil = slotCooldownUntil.get(slotKey) ?? 0;
@@ -180,15 +217,30 @@ export async function generateContentWithFallback(
         continue;
       }
 
+      const ai = new GoogleGenAI({
+        apiKey: apiKeys[keyIdx],
+        httpOptions: {
+          timeout: effectiveTimeout,
+          retryOptions: { attempts: 1 },
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
       triedAny = true;
       try {
         const params = buildParams(model);
-        return await ai.models.generateContent({
-          ...params,
-          model,
-        });
+        return await withHardTimeout(
+          ai.models.generateContent({
+            ...params,
+            model,
+          }),
+          effectiveTimeout + 1500
+        );
       } catch (err) {
         lastError = err;
+        console.error(`[EngineSlot ${slotKey}] failed:`, getErrorRawMessage(err).slice(0, 400));
         if (isQuotaExceededError(err)) {
           const delaySec = parseRetryDelaySeconds(getErrorRawMessage(err));
           // Cap in-memory cooldown at 15 minutes so key upgrades/resets recover naturally
@@ -197,7 +249,7 @@ export async function generateContentWithFallback(
           continue;
         }
         allQuotaExhausted = false;
-        // On non-quota errors (e.g. 404 model issue or transient failure), try next fallback model/key
+        // On non-quota errors (e.g. 503 overload, 400 config quirk, timeout), try next fallback model/key
         continue;
       }
     }

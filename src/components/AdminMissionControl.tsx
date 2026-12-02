@@ -811,6 +811,7 @@ export default function AdminMissionControl({
       void loadAll();
     } catch (err) {
       showNotice('error', err instanceof Error ? err.message : 'Paper generation failed.');
+      void loadAll();
     } finally {
       setRunningScheduleId(null);
     }

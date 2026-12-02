@@ -76,6 +76,71 @@ function getDifficultyInstruction(difficulty: string): string {
   }
 }
 
+function parseJsonArrayResilient(rawText: string): unknown[] {
+  const cleaned = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  if (!cleaned) return [];
+
+  try {
+    const direct = JSON.parse(cleaned) as unknown;
+    if (Array.isArray(direct)) return direct;
+    if (direct && typeof direct === 'object') return [direct];
+  } catch {
+    // Attempt salvage of any complete top-level JSON objects inside a truncated array
+  }
+
+  const objects: unknown[] = [];
+  let inString = false;
+  let escapeNext = false;
+  let depth = 0;
+  let objStart = -1;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (escapeNext) {
+      escapeNext = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escapeNext = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+
+    if (ch === '{') {
+      if (depth === 0) objStart = i;
+      depth += 1;
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && objStart !== -1) {
+        const candidate = cleaned.slice(objStart, i + 1);
+        objStart = -1;
+        try {
+          const parsedObj = JSON.parse(candidate) as unknown;
+          if (parsedObj && typeof parsedObj === 'object') {
+            objects.push(parsedObj);
+          }
+        } catch {
+          // Skip malformed individual object
+        }
+      }
+    }
+  }
+
+  if (objects.length > 0) {
+    return objects;
+  }
+
+  throw new Error('Question generator returned an invalid JSON payload.');
+}
+
 async function generateBatch(
   input: GeneratePaperInput,
   batchSize: number,
@@ -87,7 +152,7 @@ async function generateBatch(
   const avoidBlock =
     avoidStems.length > 0
       ? `\nDO NOT REPEAT OR PARAPHRASE ANY OF THESE PREVIOUSLY ASKED QUESTIONS:\n${avoidStems
-          .slice(0, 40)
+          .slice(0, 25)
           .map((s, idx) => `${idx + 1}. ${s}`)
           .join('\n')}`
       : '';
@@ -125,55 +190,55 @@ CRITICAL QUALITY RULES:
 3. BILINGUAL PRECISION: Provide clean English ("en") and natural, grammatically accurate Hindi in Devanagari script ("hi")—never Hinglish.
 4. OPTIONS: Both "options_en" and "options_hi" MUST each contain exactly 4 distinct options.
 5. VERIFIED ANSWER KEY: "ans" MUST be the exact 0-based integer index (0, 1, 2, or 3) of the single unambiguously correct option, verified mathematically/conceptually before outputting.
-6. EXPLANATIONS: Provide clear step-by-step solutions in both English ("explanation_en") and Hindi ("explanation_hi").
+6. EXPLANATIONS: Provide clear, concise step-by-step solutions in both English ("explanation_en") and Hindi ("explanation_hi").
 7. BOOK-QUALITY MATHEMATICS & CHEMISTRY FORMATTING (MANDATORY):
    - Use KaTeX LaTeX notation for ALL mathematical formulas, equations, fractions, roots, integrals, summations, vectors, matrices, powers, and Greek symbols: wrap inline math in $...$ (e.g., $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$, $\\int_0^\\pi \\sin x\\,dx = 2$, $\\vec{F} = q(\\vec{v} \\times \\vec{B})$) and multi-line/important derivations in $$...$$.
    - For chemical equations, stoichiometry, ions, and reaction arrows, ALWAYS use \\ce{...} inside $...$ (e.g., $\\ce{C6H6 + HNO3 ->[H2SO4] C6H5NO2 + H2O}$, $\\ce{SO4^{2-}}$, $\\ce{N2 + 3H2 <=> 2NH3}$).
    - For Organic Chemistry / molecular structure questions or options (e.g., Benzene, Phenol, Aniline, Toluene, Nitrobenzene, Naphthalene, Cyclohexane, haloarenes, esters, functional isomers, IUPAC structure identification, or reaction products), include a clean SMILES diagram tag [chem:SMILES] or [chem:SMILES|Optional Label] (for example: [chem:c1ccccc1] for Benzene, [chem:Oc1ccccc1] for Phenol, [chem:Nc1ccccc1] for Aniline, [chem:Cc1ccccc1] for Toluene, [chem:[O-][N+](=O)c1ccccc1] for Nitrobenzene, [chem:C1CCCCC1] for Cyclohexane). NEVER draw ASCII-art rings or dashes!`;
 
-  const tier = input.difficulty.trim().toUpperCase();
-  const thinkingLevel = tier === 'HIGH' || tier === 'PYQ' ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW;
-
-  const response = await generateContentWithFallback(() => ({
-    contents: prompt,
-    config: {
-      systemInstruction:
-        'You are an official Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), verify every calculation and answer key index before returning JSON, and format all Mathematics with LaTeX ($...$, $$...$$), Chemistry equations with $\\ce{...}$, and 2D organic structures with [chem:SMILES] tags.',
-      thinkingConfig: { thinkingLevel },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            topic: { type: Type.STRING, description: 'Exact assigned topic covered by this question.' },
-            en: { type: Type.STRING, description: 'Question text in English.' },
-            hi: { type: Type.STRING, description: 'Question text in Hindi (Devanagari).' },
-            options_en: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'Exactly 4 answer options in English.',
+  const response = await generateContentWithFallback(
+    (model) => ({
+      contents: prompt,
+      config: {
+        systemInstruction:
+          'You are an official Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), verify every calculation and answer key index before returning JSON, and format all Mathematics with LaTeX ($...$, $$...$$), Chemistry equations with $\\ce{...}$, and 2D organic structures with [chem:SMILES] tags.',
+        ...(model.startsWith('gemini-4') ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              topic: { type: Type.STRING, description: 'Exact assigned topic covered by this question.' },
+              en: { type: Type.STRING, description: 'Question text in English.' },
+              hi: { type: Type.STRING, description: 'Question text in Hindi (Devanagari).' },
+              options_en: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Exactly 4 answer options in English.',
+              },
+              options_hi: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Exactly 4 answer options in Hindi.',
+              },
+              ans: { type: Type.INTEGER, description: '0-based index (0, 1, 2, or 3) of the correct option.' },
+              explanation_en: { type: Type.STRING, description: 'Concise verified solution in English.' },
+              explanation_hi: { type: Type.STRING, description: 'Concise verified solution in Hindi.' },
             },
-            options_hi: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'Exactly 4 answer options in Hindi.',
-            },
-            ans: { type: Type.INTEGER, description: '0-based index (0, 1, 2, or 3) of the correct option.' },
-            explanation_en: { type: Type.STRING, description: 'Concise verified solution in English.' },
-            explanation_hi: { type: Type.STRING, description: 'Concise verified solution in Hindi.' },
+            required: ['topic', 'en', 'hi', 'options_en', 'options_hi', 'ans', 'explanation_en', 'explanation_hi'],
           },
-          required: ['topic', 'en', 'hi', 'options_en', 'options_hi', 'ans', 'explanation_en', 'explanation_hi'],
         },
       },
-    },
-  }));
+    }),
+    {
+      perAttemptTimeoutMs: 28000,
+      maxTotalMs: 55000,
+    }
+  );
 
   const rawText = (response.text ?? '[]').trim();
-  const parsed = JSON.parse(rawText) as unknown;
-  if (!Array.isArray(parsed)) {
-    throw new Error('Question generator returned an invalid JSON payload.');
-  }
+  const parsed = parseJsonArrayResilient(rawText);
 
   const valid: GeneratedQuestion[] = [];
   for (const item of parsed) {
@@ -230,8 +295,8 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
   const seenHashes = new Set<string>(historicalHashes);
   const avoidStems = [...recentStems];
 
-  // Larger batch size (up to 25 MCQs per call) reduces API usage by 3x-5x on free-tier keys
-  const batchSizeLimit = 25;
+  // Compact batches of 10 prevent bilingual JSON output truncation and reverse-proxy timeouts
+  const batchSizeLimit = 10;
   const totalBatches = Math.ceil(targetCount / batchSizeLimit);
   let attempts = 0;
   const maxAttempts = totalBatches + 2;
@@ -240,11 +305,11 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
 
   while (collected.length < targetCount && attempts < maxAttempts) {
     const remaining = targetCount - collected.length;
-    const currentBatchSize = Math.min(batchSizeLimit, remaining);
+    const baseBatchSize = Math.min(batchSizeLimit, remaining);
     const batchIdx = Math.min(attempts, totalBatches - 1);
 
     let batchTopics = assignedTopics;
-    if (assignedTopics.length > currentBatchSize) {
+    if (assignedTopics.length > baseBatchSize) {
       const sliceSize = Math.max(1, Math.ceil(assignedTopics.length / totalBatches));
       const start = (attempts * sliceSize) % assignedTopics.length;
       batchTopics = [];
@@ -257,8 +322,10 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
     let lastErr: unknown = null;
 
     for (let retry = 0; retry < 2; retry++) {
+      // On retry after a transient failure, drop batch size to 5 for near-instant completion
+      const requestSize = retry === 0 ? baseBatchSize : Math.min(5, baseBatchSize);
       try {
-        batchQuestions = await generateBatch(input, currentBatchSize, batchIdx, totalBatches, batchTopics, avoidStems);
+        batchQuestions = await generateBatch(input, requestSize, batchIdx, totalBatches, batchTopics, avoidStems);
         lastErr = null;
         break;
       } catch (err) {
@@ -267,7 +334,7 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
         if (err instanceof EngineError && err.isQuota) {
           break;
         }
-        await new Promise((r) => setTimeout(r, 700));
+        await new Promise((r) => setTimeout(r, 600));
       }
     }
 
@@ -276,10 +343,8 @@ export async function generateTestWithGemini(input: GeneratePaperInput): Promise
         if (lastErr instanceof EngineError) throw lastErr;
         throw new EngineError(sanitizeEngineError(lastErr), 502, false);
       }
-      // If we already gathered questions in an earlier batch and a later batch hit quota, return what we gathered cleanly
-      if (lastErr instanceof EngineError && lastErr.isQuota) {
-        break;
-      }
+      // If we already gathered valid questions in earlier batches, stop cleanly and publish them
+      break;
     }
 
     for (const q of batchQuestions) {

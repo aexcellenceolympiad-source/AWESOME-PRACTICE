@@ -32,7 +32,9 @@ export default function AuthPortal({
   onStudentSuccess,
   onOpenAdminModal,
 }: AuthPortalProps) {
-  const [step, setStep] = useState<'google' | 'profile' | 'photo_optional'>('google');
+  const [step, setStep] = useState<'welcome' | 'google' | 'profile' | 'photo_optional'>(
+    sessionNotice ? 'google' : 'welcome'
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [crestFailed, setCrestFailed] = useState(false);
@@ -54,6 +56,23 @@ export default function AuthPortal({
       setClassId(String(classes[0].id));
     }
   }, [classes, classId]);
+
+  useEffect(() => {
+    if (sessionNotice) {
+      setStep('google');
+    }
+  }, [sessionNotice]);
+
+  const enterLoginScreen = (preferredClassId?: number) => {
+    if (preferredClassId) {
+      setClassId(String(preferredClassId));
+    }
+    setError('');
+    setStep('google');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setError('');
@@ -169,6 +188,194 @@ export default function AuthPortal({
     setStep('google');
     await signOut(auth).catch(() => {});
   };
+
+  if (step === 'welcome') {
+    return (
+      <div className="mx-auto max-w-6xl px-4 pt-6 pb-24 sm:px-6 md:py-10">
+        {/* Dominant Bilingual Hero Split */}
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12 lg:gap-8">
+          {/* Left Hero Proposition + Action */}
+          <div className="gloss-panel flex flex-col justify-between overflow-hidden rounded-3xl lg:col-span-7">
+            <div className="spectrum-line w-full" />
+            <div className="flex flex-1 flex-col justify-between p-6 sm:p-9 lg:p-10">
+              <div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold tracking-wider text-yellow-600 dark:text-yellow-400">
+                  <span>{branding}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Bilingual Competitive Arena</span>
+                  <span aria-hidden="true">·</span>
+                  <span>EN / हिंदी</span>
+                </div>
+
+                {/* Main Bilingual Headline */}
+                <h1
+                  className="mt-4 font-display font-extrabold leading-[1.08] tracking-tight text-slate-900 dark:text-white"
+                  style={{ fontSize: 'clamp(2.25rem, 4.5vw, 3.75rem)', textWrap: 'balance' }}
+                >
+                  <span className="bg-gradient-to-r from-yellow-300 via-emerald-300 to-blue-400 bg-clip-text text-transparent">
+                    टॉप करना है क्या?
+                  </span>
+                  <span className="mt-2 block text-slate-900 dark:text-white">
+                    Want to Top Your Exams?
+                  </span>
+                </h1>
+
+                {/* Bilingual Unlimited Practice Value Proposition */}
+                <div className="mt-6 space-y-3 border-t border-slate-200 pt-5 dark:border-white/10">
+                  <p className="font-display text-lg font-bold leading-snug text-emerald-700 dark:text-emerald-300 sm:text-xl">
+                    असीमित टॉपिक-वाइज प्रैक्टिस करें — हिंदी और अंग्रेज़ी दोनों में!
+                  </p>
+                  <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-200 sm:text-base">
+                    <strong className="text-slate-900 dark:text-white">Practice Unlimited Topic-Wise Tests</strong> with daily scheduled PYQ papers, instant live leaderboard ranks, step-by-step solutions, and your personal Mistake Revision Book.
+                  </p>
+                </div>
+
+                {/* Single Primary CTA */}
+                <div className="mt-7 flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => enterLoginScreen()}
+                    className="gloss-btn-emerald inline-flex min-h-[52px] items-center justify-center gap-3 rounded-2xl px-7 py-3.5 text-sm font-extrabold sm:text-base whitespace-nowrap shrink-0"
+                  >
+                    <span>शुरू करें — Login / Sign In</span>
+                    <ArrowRight className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenAdminModal}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-xs font-bold text-yellow-600 underline-offset-4 hover:underline dark:text-yellow-400 whitespace-nowrap shrink-0 sm:text-sm"
+                  >
+                    <KeyRound className="h-4 w-4" />
+                    Admin Console
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-white/10 dark:text-slate-300">
+                <span>100% Bilingual (हिंदी + English)</span>
+                <span aria-hidden="true">·</span>
+                <span>Live CBT Timer &amp; Instant Rank</span>
+                <span aria-hidden="true">·</span>
+                <span>Scorecard PDF &amp; WhatsApp Share</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Media + Numbered Bilingual Feature Pillars */}
+          <div className="gloss-panel flex flex-col justify-between overflow-hidden rounded-3xl lg:col-span-5">
+            <div className="relative h-48 w-full overflow-hidden border-b border-slate-200 bg-[#05070d] sm:h-56 dark:border-white/10">
+              {!heroFailed ? (
+                <img
+                  src="/src/assets/images/obsidian_hero_prism_1796142400438.jpg"
+                  alt="Awesome Practice Spectrum Showcase"
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div
+                  className="h-full w-full"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 20% 30%, rgba(59,130,246,0.45), transparent 55%), radial-gradient(circle at 50% 40%, rgba(16,185,129,0.4), transparent 55%), radial-gradient(circle at 80% 35%, rgba(250,204,21,0.35), transparent 55%), #05070d',
+                  }}
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#070a12] via-[#070a12]/50 to-transparent" />
+              <div className="absolute bottom-4 left-5 right-5 flex items-center gap-3.5">
+                {!crestFailed ? (
+                  <img
+                    src="/src/assets/images/obsidian_olympiad_crest_1796142401025.jpg"
+                    alt="Awesome Practice Crest"
+                    referrerPolicy="no-referrer"
+                    onError={() => setCrestFailed(true)}
+                    className="h-12 w-12 shrink-0 rounded-2xl border border-white/25 object-cover shadow-lg sm:h-14 sm:w-14"
+                  />
+                ) : (
+                  <div className="gloss-btn-blue flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:h-14 sm:w-14">
+                    <ShieldCheck className="h-6 w-6 text-white" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate font-display text-lg font-extrabold text-white">
+                    {branding}
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    रोज़ नए सवाल · Daily Live Mock Series
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-1 flex-col justify-between divide-y divide-slate-200 px-6 py-4 dark:divide-white/10">
+              <div className="py-3.5">
+                <p className="font-display text-sm font-bold text-blue-700 dark:text-blue-300">
+                  01. टॉपिक-वाइज अनलिमिटेड प्रैक्टिस / Topic-Wise Practice
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  हर चैप्टर और टॉपिक के चुनिंदा PYQ व हाई-लेवल प्रश्नों का रोज़ नियमित अभ्यास।
+                </p>
+              </div>
+              <div className="py-3.5">
+                <p className="font-display text-sm font-bold text-yellow-700 dark:text-yellow-300">
+                  02. हिंदी और अंग्रेज़ी दोनों / Live Dual-Language CBT
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  टेस्ट के बीच एक क्लिक में प्रश्न और हल हिंदी या English में देखें — लाजवाब मैथ व केमिस्ट्री फॉर्मेट के साथ।
+                </p>
+              </div>
+              <div className="py-3.5">
+                <p className="font-display text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                  03. तुरंत रैंक, PDF व डाउट सॉल्वर / Instant Rank &amp; Coach
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  सबमिट करते ही ऑल-बैच रैंक, PDF स्कोरकार्ड, WhatsApp शेयर और Ravish Sir डाउट सॉल्वर।
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Active Exam Tracks Strip */}
+        {classes.length > 0 && (
+          <div className="mt-6">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-display text-sm font-bold text-slate-700 dark:text-slate-200 sm:text-base">
+                उपलब्ध परीक्षा बैच · Active Exam Tracks ({classes.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => enterLoginScreen()}
+                className="text-xs font-bold text-blue-600 hover:underline dark:text-blue-400"
+              >
+                Login &amp; Join Batch →
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {classes.slice(0, 4).map((cls) => (
+                <button
+                  key={cls.id}
+                  type="button"
+                  onClick={() => enterLoginScreen(cls.id)}
+                  className="gloss-panel flex items-center justify-between gap-3 rounded-2xl p-4 text-left transition-transform hover:-translate-y-0.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-display text-sm font-extrabold text-slate-900 dark:text-white">
+                      {cls.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-300">
+                      {cls.description || 'Topic-wise daily live tests'}
+                    </p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-emerald-500" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6 pb-24 sm:px-6 md:py-10">
@@ -302,13 +509,24 @@ export default function AuthPortal({
           <div className="spectrum-line w-full" />
           <div className="flex flex-1 flex-col justify-center p-5 sm:p-8">
             <div className="mb-6">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">
-                {step === 'google'
-                  ? 'Candidate Authentication'
-                  : step === 'photo_optional'
-                  ? 'Candidate Admit Photo'
-                  : 'Profile Verification'}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">
+                  {step === 'google'
+                    ? 'Candidate Authentication'
+                    : step === 'photo_optional'
+                    ? 'Candidate Admit Photo'
+                    : 'Profile Verification'}
+                </p>
+                {step === 'google' && (
+                  <button
+                    type="button"
+                    onClick={() => setStep('welcome')}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                  >
+                    ← Back
+                  </button>
+                )}
+              </div>
               <h2 className="mt-1 font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
                 {step === 'google'
                   ? 'Student Sign In'

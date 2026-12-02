@@ -152,12 +152,12 @@ ${
 
   try {
     const response = await generateContentWithFallback(
-      () => ({
+      (model) => ({
         contents: prompt,
         config: {
           systemInstruction:
             'You are a precision Competitive Exam Coach. Give specific, data-backed coaching based strictly on the provided topic metrics and mistake patterns. Avoid generic fluff.',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          ...(model.startsWith('gemini-4') ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -263,12 +263,12 @@ Provide:
 
   try {
     const response = await generateContentWithFallback(
-      () => ({
+      (model) => ({
         contents: prompt,
         config: {
           systemInstruction:
             'You are Ravish Sir, a top Competitive Exam subject mentor. Explain concepts clearly and accurately using textbook LaTeX ($...$, $$...$$), $\\ce{...}$ chemical formulas, and [chem:SMILES] for 2D molecular rings when needed, without markdown code fences.',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          ...(model.startsWith('gemini-4') ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
         },
       }),
       {
