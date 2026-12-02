@@ -1,9 +1,10 @@
 import { db, getSetting, logAutomation, parseSyllabusTopics } from './db.ts';
 import { generateTestWithGemini, persistGeneratedTest } from './aiGenerator.ts';
-import { hasConfiguredEngineKey, isQuotaExceededError, sanitizeEngineError } from './aiClient.ts';
+import { EngineError, hasConfiguredEngineKey, isQuotaExceededError, sanitizeEngineError } from './aiClient.ts';
 import { notifyTestLiveToClass, sendResultEmailToStudent } from './comms.ts';
 
 let isTickRunning = false;
+const scheduleConsecutiveFailures = new Map<number, number>();
 
 export interface LeaderboardEntry {
   rank: number;
@@ -621,6 +622,7 @@ export async function executeScheduleNow(scheduleId: number, triggeredBy: 'sched
     SET last_generated_at = ?, next_run_at = ?, current_topic_index = ?, last_error = ''
     WHERE id = ?
   `).run(now.toISOString(), nextRunAt, nextStartIdx, schedule.id);
+  scheduleConsecutiveFailures.delete(schedule.id);
 
   const notifiedCount = await notifyTestLiveToClass({
     id: testId,
@@ -713,8 +715,44 @@ export async function runSchedulerTick(): Promise<{
           generated += 1;
         } catch (err) {
           const msg = sanitizeEngineError(err);
-          const backoffMs = isQuotaExceededError(err) ? 60 * 60 * 1000 : 2 * 60 * 1000;
-          const retryAt = new Date(Date.now() + backoffMs).toISOString();
+          const failures = (scheduleConsecutiveFailures.get(sc.id) ?? 0) + 1;
+          scheduleConsecutiveFailures.set(sc.id, failures);
+          const isQuota = isQuotaExceededError(err) || (err instanceof EngineError && err.isQuota);
+
+          let retryAt: string;
+          if (!isQuota && failures <= 1) {
+            // Single fast retry after 2 minutes for transient blips
+            retryAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+          } else {
+            // Stop creeping +2 min forever; advance cleanly onto next daily slot (or +60m if quota)
+            const fullRow = db
+              .prepare('SELECT start_time, expire_time, interval_mins, custom_times_json, repeat_every_days, timezone FROM schedules WHERE id = ?')
+              .get(sc.id) as
+              | {
+                  start_time: string;
+                  expire_time: string;
+                  interval_mins: number;
+                  custom_times_json?: string;
+                  repeat_every_days?: number;
+                  timezone?: string;
+                }
+              | undefined;
+            if (fullRow && !isQuota) {
+              retryAt = computeNextRunIso(
+                fullRow.start_time,
+                fullRow.expire_time,
+                fullRow.interval_mins || 120,
+                fullRow.timezone || 'Asia/Kolkata',
+                90,
+                fullRow.custom_times_json,
+                fullRow.repeat_every_days || 1,
+                { afterGeneration: true, anchorMs: Date.now() }
+              ).nextRunAt;
+            } else {
+              retryAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+            }
+          }
+
           db.prepare('UPDATE schedules SET last_error = ?, next_run_at = ? WHERE id = ?').run(msg, retryAt, sc.id);
           logAutomation('Auto Schedule Failed', 'error', `${sc.title}: ${msg}`, sc.id, null);
         }

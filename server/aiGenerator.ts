@@ -196,46 +196,61 @@ CRITICAL QUALITY RULES:
    - For chemical equations, stoichiometry, ions, and reaction arrows, ALWAYS use \\ce{...} inside $...$ (e.g., $\\ce{C6H6 + HNO3 ->[H2SO4] C6H5NO2 + H2O}$, $\\ce{SO4^{2-}}$, $\\ce{N2 + 3H2 <=> 2NH3}$).
    - For Organic Chemistry / molecular structure questions or options (e.g., Benzene, Phenol, Aniline, Toluene, Nitrobenzene, Naphthalene, Cyclohexane, haloarenes, esters, functional isomers, IUPAC structure identification, or reaction products), include a clean SMILES diagram tag [chem:SMILES] or [chem:SMILES|Optional Label] (for example: [chem:c1ccccc1] for Benzene, [chem:Oc1ccccc1] for Phenol, [chem:Nc1ccccc1] for Aniline, [chem:Cc1ccccc1] for Toluene, [chem:[O-][N+](=O)c1ccccc1] for Nitrobenzene, [chem:C1CCCCC1] for Cyclohexane). NEVER draw ASCII-art rings or dashes!`;
 
-  const response = await generateContentWithFallback(
-    (model) => ({
-      contents: prompt,
-      config: {
-        systemInstruction:
-          'You are an official Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), verify every calculation and answer key index before returning JSON, and format all Mathematics with LaTeX ($...$, $$...$$), Chemistry equations with $\\ce{...}$, and 2D organic structures with [chem:SMILES] tags.',
-        ...(model.startsWith('gemini-4') ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              topic: { type: Type.STRING, description: 'Exact assigned topic covered by this question.' },
-              en: { type: Type.STRING, description: 'Question text in English.' },
-              hi: { type: Type.STRING, description: 'Question text in Hindi (Devanagari).' },
-              options_en: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Exactly 4 answer options in English.',
+  const buildSchemaConfig = (model: string, useSchema: boolean) => ({
+    contents: useSchema
+      ? prompt
+      : `${prompt}\n\nReturn ONLY a raw JSON array of ${batchSize} objects matching keys: topic, en, hi, options_en (4 strings), options_hi (4 strings), ans (integer 0-3), explanation_en, explanation_hi.`,
+    config: {
+      systemInstruction:
+        'You are an official Competitive Exam paper setter. Strictly obey the assigned topic list, difficulty tier (LOW, MEDIUM, HIGH, or PYQ), verify every calculation and answer key index before returning JSON, and format all Mathematics with LaTeX ($...$, $$...$$), Chemistry equations with $\\ce{...}$, and 2D organic structures with [chem:SMILES] tags.',
+      ...(model.startsWith('gemini-4') ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+      responseMimeType: 'application/json',
+      ...(useSchema
+        ? {
+            responseSchema: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  topic: { type: Type.STRING, description: 'Exact assigned topic covered by this question.' },
+                  en: { type: Type.STRING, description: 'Question text in English.' },
+                  hi: { type: Type.STRING, description: 'Question text in Hindi (Devanagari).' },
+                  options_en: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: 'Exactly 4 answer options in English.',
+                  },
+                  options_hi: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: 'Exactly 4 answer options in Hindi.',
+                  },
+                  ans: { type: Type.INTEGER, description: '0-based index (0, 1, 2, or 3) of the correct option.' },
+                  explanation_en: { type: Type.STRING, description: 'Concise verified solution in English.' },
+                  explanation_hi: { type: Type.STRING, description: 'Concise verified solution in Hindi.' },
+                },
+                required: ['topic', 'en', 'hi', 'options_en', 'options_hi', 'ans', 'explanation_en', 'explanation_hi'],
               },
-              options_hi: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Exactly 4 answer options in Hindi.',
-              },
-              ans: { type: Type.INTEGER, description: '0-based index (0, 1, 2, or 3) of the correct option.' },
-              explanation_en: { type: Type.STRING, description: 'Concise verified solution in English.' },
-              explanation_hi: { type: Type.STRING, description: 'Concise verified solution in Hindi.' },
             },
-            required: ['topic', 'en', 'hi', 'options_en', 'options_hi', 'ans', 'explanation_en', 'explanation_hi'],
-          },
-        },
-      },
-    }),
-    {
+          }
+        : {}),
+    },
+  });
+
+  let response;
+  try {
+    response = await generateContentWithFallback((model) => buildSchemaConfig(model, true), {
       perAttemptTimeoutMs: 28000,
       maxTotalMs: 55000,
-    }
-  );
+    });
+  } catch (err) {
+    if (err instanceof EngineError && err.isQuota) throw err;
+    // Retry once without strict responseSchema in case an upstream model rejects schema typing
+    response = await generateContentWithFallback((model) => buildSchemaConfig(model, false), {
+      perAttemptTimeoutMs: 25000,
+      maxTotalMs: 45000,
+    });
+  }
 
   const rawText = (response.text ?? '[]').trim();
   const parsed = parseJsonArrayResilient(rawText);

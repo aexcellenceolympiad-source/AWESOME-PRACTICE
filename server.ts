@@ -34,7 +34,7 @@ import {
 } from './server/comms.ts';
 import { generateTestWithGemini, persistGeneratedTest, type GeneratedQuestion } from './server/aiGenerator.ts';
 import { generateAttemptAiAnalysis, solveQuestionDoubt, type AiAnalysisReport, type TopicStat } from './server/aiMentor.ts';
-import { EngineError, hasConfiguredEngineKey, isQuotaExceededError, sanitizeEngineError } from './server/aiClient.ts';
+import { diagnoseQuestionEngine, EngineError, hasConfiguredEngineKey, isQuotaExceededError, sanitizeEngineError } from './server/aiClient.ts';
 import {
   computeNextRunIso,
   dispatchPendingResultEmailsForTest,
@@ -1494,6 +1494,11 @@ app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
     return;
   }
   res.json({ ok: true, mode: result.mode });
+});
+
+app.get('/api/admin/engine-diagnostics', requireAdmin, async (_req, res) => {
+  const diag = await diagnoseQuestionEngine();
+  res.json(diag);
 });
 
 // Admin Classes CRUD

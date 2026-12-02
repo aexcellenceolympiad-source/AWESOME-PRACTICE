@@ -21,7 +21,7 @@ export interface AiAnalysisReport {
   generatedAt: string;
 }
 
-const FAST_MENTOR_MODELS = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'] as const;
+const FAST_MENTOR_MODELS = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'] as const;
 
 function buildDeterministicAnalysis(params: {
   studentName: string;

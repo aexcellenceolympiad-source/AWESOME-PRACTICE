@@ -311,6 +311,14 @@ export default function AdminMissionControl({
   const [geminiConfigured, setGeminiConfigured] = useState(false);
   const [testEmailTo, setTestEmailTo] = useState('');
   const [testingEmail, setTestingEmail] = useState(false);
+  const [diagnosingEngine, setDiagnosingEngine] = useState(false);
+  const [engineDiag, setEngineDiag] = useState<{
+    ok: boolean;
+    keyCount: number;
+    latencyMs: number;
+    message: string;
+    discoveredModels: string[];
+  } | null>(null);
   const [logs, setLogs] = useState<AutomationLog[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
@@ -556,6 +564,29 @@ export default function AdminMissionControl({
       showNotice('error', err instanceof Error ? err.message : 'Test email failed.');
     } finally {
       setTestingEmail(false);
+    }
+  };
+
+  const handleDiagnoseEngine = async () => {
+    setDiagnosingEngine(true);
+    try {
+      const data = await apiRequest<{
+        ok: boolean;
+        keyCount: number;
+        latencyMs: number;
+        message: string;
+        discoveredModels: string[];
+      }>('/api/admin/engine-diagnostics', { token, timeoutMs: 35000 });
+      setEngineDiag(data);
+      if (data.ok) {
+        showNotice('success', `Question engine online (${data.latencyMs}ms · ${data.keyCount} key).`);
+      } else {
+        showNotice('error', data.message);
+      }
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : 'Diagnostics failed.');
+    } finally {
+      setDiagnosingEngine(false);
     }
   };
 
@@ -3504,6 +3535,47 @@ function triggerAeoScheduler() {
                     </button>
                   </div>
                 </form>
+
+                <div className="gloss-panel rounded-2xl p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                        Question Engine Live Health Check
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Verify server API key connectivity, response speed, and active model availability.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={diagnosingEngine}
+                      onClick={() => void handleDiagnoseEngine()}
+                      className="gloss-btn-blue inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-60"
+                    >
+                      <Activity className="h-4 w-4" />
+                      {diagnosingEngine ? 'Testing Engine...' : 'Test Question Engine'}
+                    </button>
+                  </div>
+                  {engineDiag && (
+                    <div
+                      className={`mt-4 rounded-xl border p-3.5 text-xs ${
+                        engineDiag.ok
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                          : 'border-red-500/40 bg-red-500/10 text-red-800 dark:text-red-200'
+                      }`}
+                    >
+                      <p className="font-bold">
+                        {engineDiag.ok ? 'Engine Online' : 'Engine Issue Detected'} · Keys: {engineDiag.keyCount} · {engineDiag.latencyMs}ms
+                      </p>
+                      <p className="mt-1">{engineDiag.message}</p>
+                      {engineDiag.discoveredModels.length > 0 && (
+                        <p className="mt-1.5 font-mono text-[11px] opacity-85">
+                          Available models: {engineDiag.discoveredModels.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 {/* Database Persistence & Anti-Reset Cloud Backup */}
                 <div className="gloss-panel rounded-2xl p-5 sm:p-6">

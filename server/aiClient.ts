@@ -1,9 +1,16 @@
 import { GoogleGenAI, type GenerateContentParameters, type GenerateContentResponse } from '@google/genai';
 
-const MODEL_FALLBACK_CHAIN = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+const MODEL_FALLBACK_CHAIN = [
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+] as const;
 
 // Cooldown map: `${keyIdx}:${model}` -> timestamp until which that slot is skipped
 const slotCooldownUntil = new Map<string, number>();
+// Cache dynamically discovered working models per key index
+const discoveredModelsCache = new Map<number, { expiresAt: number; models: string[] }>();
 
 function getConfiguredApiKeys(): string[] {
   const keys: string[] = [];
@@ -48,6 +55,22 @@ export function isQuotaExceededError(err: unknown): boolean {
     /Quota exceeded/i.test(raw) ||
     /rate-limit/i.test(raw)
   );
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const raw = getErrorRawMessage(err);
+  return (
+    /NOT_FOUND/i.test(raw) ||
+    /"code"\s*:\s*404/i.test(raw) ||
+    /\b404\b/.test(raw) ||
+    /not found for API version/i.test(raw) ||
+    /not supported for generateContent/i.test(raw)
+  );
+}
+
+function isAuthKeyError(err: unknown): boolean {
+  const raw = getErrorRawMessage(err);
+  return /PERMISSION_DENIED|API_KEY_INVALID|API key not valid|API key expired|\b403\b/i.test(raw);
 }
 
 function parseRetryDelaySeconds(raw: string): number | null {
@@ -104,7 +127,7 @@ export function sanitizeEngineError(err: unknown): string {
   const extracted = extractInnerErrorMessage(raw);
 
   if (!hasConfiguredEngineKey()) {
-    return 'Question engine is not configured on the server.';
+    return 'Question engine is not configured on the server (GEMINI_API_KEY missing).';
   }
 
   if (isQuotaExceededError(err)) {
@@ -113,24 +136,24 @@ export function sanitizeEngineError(err: unknown): string {
     return `Daily Free Tier generation limit reached${waitNote}. Tip: Use 15-25 MCQs per test, enable billing on your server key, or publish immediately via Manual JSON Import.`;
   }
 
-  if (/PERMISSION_DENIED|API_KEY_INVALID|API key not valid|\b403\b|\b400\b.*API.?key/i.test(extracted)) {
-    return 'Server question-engine key is invalid or restricted. Please verify GEMINI_API_KEY in server environment variables.';
+  if (isAuthKeyError(err) || /\b400\b.*API.?key/i.test(extracted)) {
+    return 'Server question-engine key (GEMINI_API_KEY) is invalid, expired, or restricted. Please update GEMINI_API_KEY in server environment variables.';
   }
 
-  if (/NOT_FOUND|\b404\b/i.test(extracted)) {
-    return 'Question-generation model endpoint was unavailable. Please retry in a moment.';
+  if (isModelNotFoundError(err)) {
+    return 'Configured question-generation model endpoint was not found on this API key. Check Diagnose Engine in Settings.';
   }
 
   if (/503|UNAVAILABLE|overloaded|high demand|try again later/i.test(extracted)) {
-    return 'Question engine is temporarily busy due to high server demand. Retrying automatically — or click Generate Now in 30 seconds.';
+    return 'Question engine is temporarily busy due to high upstream demand. Click Generate Now to retry.';
   }
 
   if (/timeout|timed out|ETIMEDOUT|ECONNRESET|fetch failed|network|aborted/i.test(extracted)) {
-    return 'Question engine connection timed out. Try smaller batches (10-20 MCQs) or retry in a few seconds.';
+    return 'Question engine connection timed out. Please retry Generate Now.';
   }
 
   if (/JSON|SyntaxError|Unexpected token|Unterminated string/i.test(extracted)) {
-    return 'Question engine returned a partial response. Please retry Generate Now (smaller batches enabled automatically).';
+    return 'Question engine returned a partial response. Please retry Generate Now.';
   }
 
   // Strip any provider/model/URL references so zero AI brand names appear in UI
@@ -143,7 +166,7 @@ export function sanitizeEngineError(err: unknown): string {
     .trim();
 
   if (!cleaned || cleaned.startsWith('{') || cleaned.length > 260) {
-    return 'Question engine experienced a temporary service error. Please retry Generate Now or use Manual JSON Import.';
+    return 'Question engine experienced a temporary service error. Please run Diagnose Engine in Settings or use Manual JSON Import.';
   }
   return cleaned;
 }
@@ -176,6 +199,50 @@ async function withHardTimeout<T>(promise: Promise<T>, timeoutMs: number): Promi
   }
 }
 
+async function discoverAvailableModelsForKey(keyIdx: number, apiKey: string): Promise<string[]> {
+  const cached = discoveredModelsCache.get(keyIdx);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.models;
+  }
+
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    const allNames = (data.models || [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter((name) => {
+        if (!name || !name.startsWith('gemini-')) return false;
+        // Skip banned legacy 1.5/2.0 models and non-text media/embedding models
+        if (/^gemini-(1\.|2\.0|pro$|embedding)|image|tts|audio|live|veo|lyria|robotics/i.test(name)) {
+          return false;
+        }
+        return true;
+      });
+
+    // Prefer fast text models first
+    const ranked = [
+      ...allNames.filter((n) => /flash/i.test(n) && !/thinking|preview-0\d/i.test(n)),
+      ...allNames.filter((n) => /flash/i.test(n)),
+      ...allNames.filter((n) => !/flash/i.test(n)),
+    ];
+    const unique = Array.from(new Set(ranked));
+    discoveredModelsCache.set(keyIdx, {
+      expiresAt: Date.now() + 15 * 60 * 1000,
+      models: unique,
+    });
+    return unique;
+  } catch {
+    return [];
+  }
+}
+
 export async function generateContentWithFallback(
   buildParams: (model: string) => Omit<GenerateContentParameters, 'model'>,
   options?: {
@@ -186,12 +253,12 @@ export async function generateContentWithFallback(
 ): Promise<GenerateContentResponse> {
   const apiKeys = getConfiguredApiKeys();
   if (apiKeys.length === 0) {
-    throw new EngineError('Question engine is not configured on the server.', 503, false);
+    throw new EngineError('Question engine is not configured on the server (GEMINI_API_KEY missing).', 503, false);
   }
 
   const perAttemptTimeoutMs = Math.max(4000, options?.perAttemptTimeoutMs ?? 30000);
   const maxTotalMs = Math.max(perAttemptTimeoutMs, options?.maxTotalMs ?? 75000);
-  const models = options?.modelChain && options.modelChain.length > 0 ? options.modelChain : MODEL_FALLBACK_CHAIN;
+  const baseModels = options?.modelChain && options.modelChain.length > 0 ? options.modelChain : MODEL_FALLBACK_CHAIN;
   const startedAt = Date.now();
   let lastError: unknown = null;
   let allQuotaExhausted = true;
@@ -202,20 +269,24 @@ export async function generateContentWithFallback(
       break;
     }
 
-    for (const model of models) {
-      const elapsed = Date.now() - startedAt;
-      if (elapsed >= maxTotalMs) {
-        break;
-      }
+    const triedOnKey = new Set<string>();
+    const candidateModels: string[] = [...baseModels];
 
-      const remainingTotal = maxTotalMs - elapsed;
-      const effectiveTimeout = Math.max(4000, Math.min(perAttemptTimeoutMs, remainingTotal));
+    const runSlot = async (model: string): Promise<GenerateContentResponse | null> => {
+      if (triedOnKey.has(model)) return null;
+      triedOnKey.add(model);
+
+      const elapsed = Date.now() - startedAt;
+      if (elapsed >= maxTotalMs) return null;
 
       const slotKey = `${keyIdx}:${model}`;
       const cooledUntil = slotCooldownUntil.get(slotKey) ?? 0;
       if (cooledUntil > Date.now()) {
-        continue;
+        return null;
       }
+
+      const remainingTotal = maxTotalMs - elapsed;
+      const effectiveTimeout = Math.max(4000, Math.min(perAttemptTimeoutMs, remainingTotal));
 
       const ai = new GoogleGenAI({
         apiKey: apiKeys[keyIdx],
@@ -240,17 +311,36 @@ export async function generateContentWithFallback(
         );
       } catch (err) {
         lastError = err;
-        console.error(`[EngineSlot ${slotKey}] failed:`, getErrorRawMessage(err).slice(0, 400));
+        console.error(`[EngineSlot ${slotKey}] failed:`, getErrorRawMessage(err).slice(0, 450));
         if (isQuotaExceededError(err)) {
           const delaySec = parseRetryDelaySeconds(getErrorRawMessage(err));
-          // Cap in-memory cooldown at 15 minutes so key upgrades/resets recover naturally
           const cooldownMs = delaySec && delaySec <= 90 ? Math.max(15000, delaySec * 1000) : 15 * 60 * 1000;
           slotCooldownUntil.set(slotKey, Date.now() + cooldownMs);
-          continue;
+          return null;
         }
         allQuotaExhausted = false;
-        // On non-quota errors (e.g. 503 overload, 400 config quirk, timeout), try next fallback model/key
-        continue;
+        if (isModelNotFoundError(err)) {
+          // Cache missing/unavailable model ID for 30 mins so future calls skip it in 0ms
+          slotCooldownUntil.set(slotKey, Date.now() + 30 * 60 * 1000);
+        } else if (isAuthKeyError(err)) {
+          slotCooldownUntil.set(slotKey, Date.now() + 10 * 60 * 1000);
+        }
+        return null;
+      }
+    };
+
+    for (const model of candidateModels) {
+      const result = await runSlot(model);
+      if (result) return result;
+      if (lastError && isAuthKeyError(lastError)) break;
+    }
+
+    // If static chain didn't succeed and key isn't invalid, dynamically discover live generateContent models
+    if ((!lastError || !isAuthKeyError(lastError)) && Date.now() - startedAt < maxTotalMs) {
+      const discovered = await discoverAvailableModelsForKey(keyIdx, apiKeys[keyIdx]);
+      for (const model of discovered.slice(0, 3)) {
+        const result = await runSlot(model);
+        if (result) return result;
       }
     }
   }
@@ -265,4 +355,52 @@ export async function generateContentWithFallback(
 
   const isQuota = allQuotaExhausted || isQuotaExceededError(lastError);
   throw new EngineError(sanitizeEngineError(lastError), isQuota ? 429 : 502, isQuota);
+}
+
+export async function diagnoseQuestionEngine(): Promise<{
+  ok: boolean;
+  keyCount: number;
+  latencyMs: number;
+  message: string;
+  discoveredModels: string[];
+}> {
+  const keys = getConfiguredApiKeys();
+  if (keys.length === 0) {
+    return {
+      ok: false,
+      keyCount: 0,
+      latencyMs: 0,
+      message: 'GEMINI_API_KEY is not set in server environment variables.',
+      discoveredModels: [],
+    };
+  }
+
+  const startedAt = Date.now();
+  const discovered = await discoverAvailableModelsForKey(0, keys[0]);
+  try {
+    const response = await generateContentWithFallback(
+      () => ({
+        contents: 'Reply strictly with the word OK.',
+      }),
+      {
+        perAttemptTimeoutMs: 12000,
+        maxTotalMs: 25000,
+      }
+    );
+    return {
+      ok: Boolean((response.text ?? '').trim()),
+      keyCount: keys.length,
+      latencyMs: Date.now() - startedAt,
+      message: 'Question engine is online and responding cleanly.',
+      discoveredModels: discovered.slice(0, 8),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      keyCount: keys.length,
+      latencyMs: Date.now() - startedAt,
+      message: sanitizeEngineError(err),
+      discoveredModels: discovered.slice(0, 8),
+    };
+  }
 }
